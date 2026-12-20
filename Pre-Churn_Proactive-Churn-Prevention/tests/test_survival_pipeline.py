@@ -237,3 +237,16 @@ def test_llm_offline_fallbacks_are_deterministic():
     c2 = llm.generate_offer_copy({"quadrant": "PROACTIVE_SAVE", "offer": "500 Bonus Points", "vertical": "hotel_loyalty", "drivers": ["x"]})
     assert c1 == c2 and "500 Bonus Points" in c1["text"]
     assert llm.executive_narrative({"n_save": 10})["source"] == "fallback"
+
+
+def test_flow_trace_covers_all_stages_and_quadrants(outputs):
+    from src.pipeline.inference import SurvivalService
+
+    svc = SurvivalService(outputs, LocalLLM(base_url="http://127.0.0.1:9/v1"))
+    ex = svc.flow_examples()
+    assert {e["vertical"] for e in ex} == {"hotel_loyalty", "subscription_retail"}
+    assert sum(e["vertical"] == "hotel_loyalty" for e in ex) >= 2 and sum(e["vertical"] != "hotel_loyalty" for e in ex) >= 2
+    t = svc.trace(ex[0])
+    for k in ("features", "per_model", "S", "h", "offers", "decision", "risk_percentile", "model_spread_S30"):
+        assert k in t
+    assert len(t["per_model"]) >= 2 and 0 <= t["S_decision"] <= 1

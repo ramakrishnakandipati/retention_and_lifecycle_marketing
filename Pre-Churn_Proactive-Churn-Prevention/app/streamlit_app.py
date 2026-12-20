@@ -64,8 +64,8 @@ health = svc.health()
 
 st.title("Proactive Churn Prevention via Time-to-Event Modeling")
 st.caption("Hotel loyalty & subscription retail - GPU survival models, margin guardrails, local-LLM concierge")
-t1, t2, t3, t4, t5 = st.tabs(["1 Overview & Methodology", "2 Cohort Exploration", "3 Model Benchmark",
-                              "4 Survival Simulator & Concierge", "5 Policy & Budget Optimizer"])
+t1, t2, t3, t4, t5, t6 = st.tabs(["1 Overview & Methodology", "2 Cohort Exploration", "3 Model Benchmark",
+                                  "4 Survival Simulator & Concierge", "5 Policy & Budget Optimizer", "6 End-to-End Flow"])
 
 # ------------------------------------------------------------------------------------------ Tab 1
 with t1:
@@ -252,3 +252,157 @@ with t5:
         camp = camp[(camp.incentive_cost + camp.cannibalization_cost).cumsum() <= budget]
     st.download_button("Download campaign export (CSV)", camp.to_csv(index=False).encode(), "campaign_export.csv", "text/csv")
     st.dataframe(camp.head(200), width="stretch", hide_index=True)
+
+
+# ------------------------------------------------------------------------------------------ Tab 6
+@st.cache_data(show_spinner="Running customers through the pipeline...")
+def flow_cases() -> list[dict]:
+    """Real held-out customers (one per vertical x quadrant) with their full stage-by-stage trace."""
+    cases = []
+    for rec in svc.flow_examples():
+        cases.append({"rec": rec, "trace": svc.trace(rec)})
+    return cases
+
+
+def _fmt_money(x: float) -> str:
+    return f"${x:,.2f}"
+
+
+with t6:
+    st.subheader("End-to-end flow: raw signals -> features -> survival models -> guardrails -> action")
+    st.caption("Each case is a real customer from the held-out test set (four per vertical, one per lifecycle quadrant). "
+               "Every stage shows the quality metric of that stage next to this customer's result.")
+    cases = flow_cases()
+    models_by = {r["model"]: r for r in metrics["models"]}
+    vsel = st.radio("Vertical", ["hotel_loyalty", "subscription_retail"], horizontal=True, key="flow_vertical")
+    pool = [c for c in cases if c["rec"]["vertical"] == vsel]
+    labels = [f"{c['rec']['expected_quadrant']} - customer {c['rec']['customer_id']}" for c in pool]
+    pick = st.selectbox("Example customer", labels, key="flow_example")
+    case = pool[labels.index(pick)]
+    rec, tr = case["rec"], case["trace"]
+    dec = tr["decision"]
+    q = dec["quadrant"]
+    qcol = QCOLOR[q]
+    sp, npol = sim.get("survival_policy", {}), sim.get("naive_policy", {})
+    qshare = sim["quadrant_counts"][q] / max(sim["n"], 1) * 100
+
+    # ---- flow diagram with this customer's value and the stage metric on every node --------------
+    st.graphviz_chart(f"""digraph F {{ rankdir=LR; node [shape=box, style="rounded,filled", fontname=Helvetica, fontsize=11, fillcolor="#eef3fa"];
+      A [label="1 Ingest\\n{rec['vertical']}\\nN={metrics['n_episodes']:,} | censored {metrics['censoring_rate']:.0%}"];
+      B [label="2 Features\\nIPT ratio {rec['ipt_ratio']:.2f}\\nCox Uno C {models_by['cox_ph']['c_index_uno']:.3f}"];
+      C [label="3 Survival models\\nS(30)={tr['S_decision']:.1%}\\nbest {metrics['best_model']}: C {best['c_index_uno']:.3f} | IBS {best['ibs']:.3f}"];
+      D [label="4 Guardrails\\ntrigger {'ON' if q == 'PROACTIVE_SAVE' else 'OFF'}\\n{q}\\n({qshare:.0f}% of portfolio)", fillcolor="{qcol}", fontcolor="white"];
+      E [label="5 Action\\n{dec['recommended_offer']}\\nnet {_fmt_money(dec['net_margin_delta'])}"];
+      F [label="6 Portfolio KPIs\\ntenure lift {sim.get('tenure_lift_pct', 0):.1f}%\\nspend saved {sim.get('promo_spend_saved_pct', 0):.0f}%", fillcolor="#fdf1d8"];
+      A->B->C->D->E->F; }}""")
+
+    # ---- stage 1 --------------------------------------------------------------------------------
+    st.markdown("### Stage 1 - Ingest raw signals")
+    c = st.columns(4)
+    c[0].metric("Episodes in training set", f"{metrics['n_episodes']:,}")
+    c[1].metric("Right-censored", f"{metrics['censoring_rate']:.1%}")
+    c[2].metric("Customer pLTV (net margin)", _fmt_money(rec["predicted_ltv_net_margin"]))
+    c[3].metric("Observed outcome (untreated)", f"{'churned' if rec['observed_event'] else 'censored'} @ {rec['observed_duration']:.0f} d")
+    st.markdown(f"Customer `{rec['customer_id']}` - tier {int(rec['loyalty_tier'])}, tenure {rec['tenure_months']:.0f} months. "
+                f"Latest support ticket: *\"{rec['ticket_text'] or 'none'}\"*")
+
+    # ---- stage 2 --------------------------------------------------------------------------------
+    st.markdown("### Stage 2 - Velocity features & sentiment")
+    ft = pd.DataFrame(tr["features"])
+    ft["signal"] = np.where(ft.risk_contrib > 0.05, "raises churn risk", np.where(ft.risk_contrib < -0.05, "lowers churn risk", "neutral"))
+    ft = ft.rename(columns={"feature": "Feature", "value": "Value", "z": "z-score vs training", "risk_contrib": "Cox log-hazard contribution"})
+    l, r = st.columns([3, 2])
+    with l:
+        st.dataframe(ft.style.format({"Value": "{:.2f}", "z-score vs training": "{:+.2f}", "Cox log-hazard contribution": "{:+.3f}"}), width="stretch", hide_index=True)
+    with r:
+        cc = ft["Cox log-hazard contribution"]
+        figz = go.Figure(go.Bar(x=cc, y=ft["Feature"], orientation="h",
+                                marker_color=["#c0392b" if v > 0.05 else "#2e9e5b" if v < -0.05 else "#9aa5b1" for v in cc]))
+        figz.update_layout(**{**PX, "height": 330}, title="Drivers: Cox log-hazard contribution (red = raises risk)", xaxis_title="beta x z")
+        st.plotly_chart(figz, width="stretch")
+    sent = next(f["value"] for f in tr["features"] if "sentiment" in f["feature"].lower())
+    c = st.columns(3)
+    c[0].metric("Ticket sentiment", f"{sent:+.2f}", help="-1 very negative ... +1 very positive")
+    c[1].metric("Sentiment source", "local LLM" if tr["sentiment_source"] == "llm" else "lexicon fallback")
+    c[2].metric("Cox Uno C (feature-set strength)", f"{models_by['cox_ph']['c_index_uno']:.3f}")
+
+    # ---- stage 3 --------------------------------------------------------------------------------
+    st.markdown("### Stage 3 - Survival models (six model families + ensemble)")
+    pm = pd.DataFrame(tr["per_model"]).set_index("model")
+    perf = pd.DataFrame(models_by).T[["c_index_uno", "ibs", "auc_mean"]].astype(float)
+    tab = pm.join(perf).rename(columns={"S7": "S(7d)", "S30": "S(30d)", "S90": "S(90d)", "S180": "S(180d)", "c_index_uno": "Uno C (test)",
+                                        "ibs": "IBS (test)", "auc_mean": "Mean AUC(t)"})
+    st.dataframe(tab.style.format("{:.3f}").background_gradient(subset=["S(30d)"], cmap="RdYlGn", vmin=0, vmax=1), width="stretch")
+    c = st.columns(4)
+    c[0].metric("Ensemble/best S(30d)", f"{tr['S_decision']:.1%}")
+    c[1].metric("Model agreement (S30 spread)", f"{tr['model_spread_S30']:.3f}", help="max - min S(30d) across the six models; small = consensus")
+    c[2].metric("Risk percentile", f"{tr['risk_percentile']:.0f}th", help="vs. training risk scores; higher = riskier")
+    c[3].metric("Hazard slope dh/dt @30d", f"{tr['hazard_slope']:+.5f}")
+    g = np.array(tr["grid"])
+    fig = make_subplots(rows=1, cols=2, subplot_titles=("Survival S(t|x)", "Hazard h(t|x)"))
+    fig.add_trace(go.Scatter(x=g, y=tr["S"], name="S(t)", line=dict(color=qcol)), row=1, col=1)
+    fig.add_hline(y=tr["trigger"]["tau_seg"], line_dash="dash", annotation_text="tau_seg", row=1, col=1)
+    fig.add_vline(x=30, line_dash="dot", row=1, col=1)
+    fig.add_trace(go.Scatter(x=g, y=tr["h"], name="h(t)", line=dict(color="#8e44ad")), row=1, col=2)
+    fig.update_layout(**PX, showlegend=False)
+    st.plotly_chart(fig, width="stretch")
+
+    # ---- stage 4 --------------------------------------------------------------------------------
+    st.markdown("### Stage 4 - Guardrail engine")
+    t_ = tr["trigger"]
+    c = st.columns(4)
+    c[0].metric(f"S(30d) < tau ({t_['tau_seg']})", "YES" if t_["S_below_tau"] else "NO")
+    c[1].metric("Hazard rising", "YES" if t_["hazard_rising"] else "NO")
+    c[2].metric("Sure-thing (S >= 0.80)", "YES" if tr["S_decision"] >= t_["sure_thing"] else "NO")
+    c[3].metric("Lost-cause (S < 0.25)", "YES" if tr["S_decision"] < t_["lost_cause"] else "NO")
+    ot = pd.DataFrame(tr["offers"])
+    ot["passes"] = np.where(ot["passes"], "PASS", "blocked")
+    ot = ot.rename(columns={"offer": "Offer", "delta_S90": "dS(90d)", "gross_value": "dS x pLTV", "cost": "Incentive cost",
+                            "cannibalisation": "S x cannibalisation", "net_margin": "Net margin", "passes": "Margin guardrail"})
+    st.dataframe(ot.style.format({"dS(90d)": "{:.3f}", "dS x pLTV": "${:,.2f}", "Incentive cost": "${:,.2f}", "S x cannibalisation": "${:,.2f}",
+                                  "Net margin": "${:,.2f}"}), width="stretch", hide_index=True)
+    st.markdown(f"**Decision:** :{ {'PROACTIVE_SAVE': 'green', 'SURE_THING': 'blue', 'WATCHLIST': 'orange', 'LOST_CAUSE': 'red'}[q] }-badge[{q}] "
+                f"- {dec['next_action']}")
+    qc = pd.Series(sim["quadrant_counts"])
+    st.caption("Portfolio quadrant mix (held-out test set): " + ", ".join(f"{k} {v / sim['n']:.0%}" for k, v in qc.items())
+               + f". This customer sits in the {qshare:.0f}% {q} segment.")
+
+    # ---- stage 5 --------------------------------------------------------------------------------
+    st.markdown("### Stage 5 - Action & concierge copy")
+    c = st.columns(4)
+    c[0].metric("Offer", dec["recommended_offer"])
+    c[1].metric("Expected tenure lift", f"{dec['expected_tenure_lift_days']:.1f} d")
+    c[2].metric("Net margin delta", _fmt_money(dec["net_margin_delta"]))
+    c[3].metric("Incentive cost", _fmt_money(dec["incentive_cost"]))
+    if tr["S_treated"] is not None:
+        fa = go.Figure()
+        fa.add_trace(go.Scatter(x=g, y=tr["S"], name="No action", line=dict(color="#7f8c8d")))
+        fa.add_trace(go.Scatter(x=g, y=tr["S_treated"], name=f"With {dec['recommended_offer']}", line=dict(color="#2e9e5b"),
+                                fill="tonexty", fillcolor="rgba(46,158,91,0.15)"))
+        fa.update_layout(**{**PX, "height": 320}, title="Counterfactual survival: shaded area = expected tenure gain", xaxis_title="Days", yaxis_title="S(t)")
+        st.plotly_chart(fa, width="stretch")
+    st.markdown("**Retention copy** " + (":green-badge[local LLM]" if dec["copy_source"] == "llm" else ":orange-badge[deterministic fallback]"))
+    st.success(dec["outreach_copy"])
+    st.caption("Top drivers: " + (", ".join(dec["top_drivers"]) or "none material"))
+
+    # ---- stage 6: overall ------------------------------------------------------------------------
+    st.markdown("### Stage 6 - Overall metrics")
+    c = st.columns(5)
+    c[0].metric("Uno C-index", f"{best['c_index_uno']:.3f}")
+    c[1].metric("IBS", f"{best['ibs']:.3f}")
+    c[2].metric("Tenure lift (targeted)", f"{sp.get('tenure_lift_pct_targeted', 0):.1f}%", f"naive {npol.get('tenure_lift_pct_targeted', 0):.1f}%", delta_color="off")
+    c[3].metric("Promo spend", f"${sp.get('spend', 0):,.0f}", f"{sim.get('promo_spend_saved_pct', 0):.1f}% vs naive", delta_color="inverse")
+    c[4].metric("Realised net margin", f"${sp.get('net_margin', 0):,.0f}", f"naive ${npol.get('net_margin', 0):,.0f}", delta_color="off")
+    st.markdown("**All eight example customers through the same flow**")
+    allrows = []
+    for cs in cases:
+        rr, tt = cs["rec"], cs["trace"]
+        allrows.append({"Vertical": rr["vertical"], "Customer": rr["customer_id"], "pLTV $": rr["predicted_ltv_net_margin"],
+                        "Sentiment": next(f["value"] for f in tt["features"] if "sentiment" in f["feature"].lower()),
+                        "S(30d)": tt["S_decision"], "Risk pctile": tt["risk_percentile"], "Model spread": tt["model_spread_S30"],
+                        "Quadrant": tt["decision"]["quadrant"], "Offer": tt["decision"]["recommended_offer"],
+                        "Tenure lift d": tt["decision"]["expected_tenure_lift_days"], "Net margin $": tt["decision"]["net_margin_delta"],
+                        "Observed (untreated)": f"{'churned' if rr['observed_event'] else 'censored'} @ {rr['observed_duration']:.0f}d"})
+    st.dataframe(pd.DataFrame(allrows).style.format({"pLTV $": "{:,.0f}", "Sentiment": "{:+.2f}", "S(30d)": "{:.3f}", "Risk pctile": "{:.0f}",
+                                                     "Model spread": "{:.3f}", "Tenure lift d": "{:.1f}", "Net margin $": "{:,.2f}"}),
+                 width="stretch", hide_index=True)

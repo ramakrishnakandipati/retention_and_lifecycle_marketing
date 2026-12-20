@@ -1,4 +1,4 @@
-"""Headless browser verification: Swagger UI (/apidocs) + all 5 Streamlit tabs, with screenshots.
+"""Headless browser verification: Swagger UI (/apidocs) + all 6 Streamlit tabs, with screenshots.
 
 Usage: python tests/verify_ui_playwright.py [--api http://127.0.0.1:5000] [--ui http://127.0.0.1:8501]
 Exit code 0 only if every check passes.
@@ -19,7 +19,8 @@ TABS = [("1 Overview & Methodology", "tab1_overview", "Architecture"),
         ("2 Cohort Exploration", "tab2_cohort", "Kaplan-Meier survival by cohort"),
         ("3 Model Benchmark", "tab3_benchmark", "Side-by-side comparison"),
         ("4 Survival Simulator & Concierge", "tab4_simulator", "Retention copy"),
-        ("5 Policy & Budget Optimizer", "tab5_policy", "Download campaign export")]
+        ("5 Policy & Budget Optimizer", "tab5_policy", "Download campaign export"),
+        ("6 End-to-End Flow", "tab6_flow_hotel", "Stage 6 - Overall metrics")]
 
 
 def wait_streamlit_idle(page: Page, timeout: int = 90_000) -> None:
@@ -44,8 +45,8 @@ def main() -> int:
             results.append((name, True, ""))
             print(f"[PASS] {name}")
         except Exception as exc:  # noqa: BLE001
-            results.append((name, False, str(exc)[:300]))
-            print(f"[FAIL] {name}: {str(exc)[:300]}")
+            results.append((name, False, str(exc)[:900]))
+            print(f"[FAIL] {name}: {str(exc)[:900]}")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -83,6 +84,7 @@ def main() -> int:
         for label, fname, marker in TABS:
             def tab(label=label, fname=fname, marker=marker):
                 page.get_by_role("tab", name=label).click()
+                page.set_viewport_size({"width": 1500, "height": 4800 if label.startswith("6") else 2400})
                 wait_streamlit_idle(page)
                 page.wait_for_selector(f"text={marker}", timeout=60_000)
                 assert page.locator("[data-testid='stException']").count() == 0, "Streamlit exception on page"
@@ -115,6 +117,31 @@ def main() -> int:
             page.screenshot(path=str(shots / "tab5_policy_budget.png"), full_page=True)
 
         check("Tab 5 interaction (budget cap + CSV export)", interact_policy)
+
+        def flow_examples():
+            page.get_by_role("tab", name="6 End-to-End Flow").click()
+            wait_streamlit_idle(page)
+            page.wait_for_selector("text=Stage 6 - Overall metrics", timeout=120_000)
+            for vert, shot, cust in (("subscription_retail", "tab6_flow_retail", "39801"), ("hotel_loyalty", "tab6_flow_hotel_lost_cause", "1783")):
+                page.get_by_role("tabpanel").locator("label", has_text=vert).first.click()
+                if vert == "subscription_retail":
+                    page.wait_for_selector(f"text=customer {cust}", timeout=60_000)
+                wait_streamlit_idle(page)
+                page.wait_for_selector("text=Stage 6 - Overall metrics", timeout=60_000)
+                if vert == "hotel_loyalty":  # second hotel example: pick a different quadrant from the dropdown
+                    page.get_by_role("tabpanel").get_by_test_id("stSelectbox").first.click()
+                    page.get_by_role("option", name="LOST_CAUSE", exact=False).first.click()
+                    page.wait_for_selector(f"text=Block high-cost subsidy", timeout=60_000)
+                    wait_streamlit_idle(page)
+                    page.wait_for_timeout(2500)
+                    assert "LOST_CAUSE" in page.inner_text("body")
+                page.wait_for_timeout(2500)
+                assert page.locator("[data-testid='stException']").count() == 0, "Streamlit exception on flow page"
+                for stage in ("Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5", "Stage 6"):
+                    assert stage in page.inner_text("body"), f"{stage} missing"
+                page.screenshot(path=str(shots / f"{shot}.png"), full_page=True)
+
+        check("Tab 6 flow: retail example + second hotel example", flow_examples)
         browser.close()
 
     bad = [r for r in results if not r[1]]

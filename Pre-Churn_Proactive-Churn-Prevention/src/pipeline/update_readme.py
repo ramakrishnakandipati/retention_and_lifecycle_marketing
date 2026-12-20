@@ -9,7 +9,10 @@ from src.utils.config import ROOT, output_dir
 
 SHOTS = [("Swagger UI", "swagger_apidocs.png"), ("Tab 1 - Overview & Methodology", "tab1_overview.png"),
          ("Tab 2 - Cohort Exploration", "tab2_cohort.png"), ("Tab 3 - Model Benchmark", "tab3_benchmark.png"),
-         ("Tab 4 - Simulator & Concierge", "tab4_simulator.png"), ("Tab 5 - Policy Optimizer", "tab5_policy.png")]
+         ("Tab 4 - Simulator & Concierge", "tab4_simulator.png"), ("Tab 5 - Policy Optimizer", "tab5_policy.png"),
+         ("Tab 6 - End-to-End Flow (hotel example: PROACTIVE_SAVE)", "tab6_flow_hotel.png"),
+         ("Tab 6 - End-to-End Flow (retail example)", "tab6_flow_retail.png"),
+         ("Tab 6 - End-to-End Flow (hotel example: LOST_CAUSE)", "tab6_flow_hotel_lost_cause.png")]
 
 
 def build_block() -> str:

@@ -174,6 +174,96 @@ class SurvivalService:
                 "top_drivers": drv[i], "outreach_copy": copy["text"], "copy_source": copy["source"]})
         return out
 
+    def load_all(self) -> dict[str, BaseSurvivalModel]:
+        """Load every trained component model (used for the per-model comparison in the end-to-end flow)."""
+        self.load()
+        mdir = self.out / "models"
+        for name, fn in self.registry["files"].items():
+            if name in _LOADERS and name not in self.models:
+                try:
+                    self.models[name] = _LOADERS[name](str(mdir / fn))
+                except Exception:  # noqa: BLE001 - a missing component must not break the flow view
+                    continue
+        return self.models
+
+    def flow_examples(self, per_quadrant: int = 1) -> list[dict[str, Any]]:
+        """Deterministic, real held-out customers for the end-to-end flow: one per (vertical, quadrant).
+
+        The customer nearest the quadrant's median S(30) is chosen, preferring rows that carry ticket text.
+        """
+        X, raw = self._sim_data()
+        d = decide(self.model, X, raw["predicted_ltv_net_margin"].to_numpy(float))
+        F = compute_features(raw)
+        out = []
+        for vert in ("hotel_loyalty", "subscription_retail"):
+            for q in ("PROACTIVE_SAVE", "SURE_THING", "WATCHLIST", "LOST_CAUSE"):
+                m = ((raw["vertical"] == vert) & (d["quadrant"] == q) & (raw["ticket_text"].fillna("").str.len() > 0)).to_numpy()
+                if not m.any():
+                    m = ((raw["vertical"] == vert) & (d["quadrant"] == q)).to_numpy()
+                idx = np.flatnonzero(m)
+                if not len(idx):
+                    continue
+                tgt = float(np.median(d["S_decision"].to_numpy()[idx]))
+                for i in idx[np.argsort(np.abs(d["S_decision"].to_numpy()[idx] - tgt))][:per_quadrant]:
+                    rec = {c: float(F[c].iat[i]) for c in FEATURE_COLS if c not in ("is_hotel", "season_sin", "season_cos", "post_stay_support_sentiment")}
+                    rec.update(customer_id=str(raw["customer_id"].iat[i]), vertical=vert, ticket_text=str(raw["ticket_text"].iat[i] or ""),
+                               predicted_ltv_net_margin=float(raw["predicted_ltv_net_margin"].iat[i]),
+                               season_month=int(raw["season_month"].iat[i]), observed_duration=float(raw["duration"].iat[i]),
+                               observed_event=int(raw["event"].iat[i]), expected_quadrant=q)
+                    out.append(rec)
+        return out
+
+    def trace(self, record: dict[str, Any]) -> dict[str, Any]:
+        """Run one customer through every stage of the pipeline and return the intermediate artefacts.
+
+        Stages: inputs -> features -> per-model survival -> guardrail evaluation -> action. Each stage also
+        carries the stage-level quality numbers the UI shows next to it.
+        """
+        self.load_all()
+        X, F = self.featurize([record])
+        cfg = GuardrailConfig.from_config()
+        pltv = float(record.get("predicted_ltv_net_margin", 300.0))
+        sent_src = "provided"
+        if record.get("post_stay_support_sentiment") is None and record.get("ticket_text"):
+            sent_src = self.llm.score_ticket_sentiment(record["ticket_text"])["source"]
+        # stage 2: features (display units + standardised z-score)
+        beta = self.models["cox_ph"].fitter.params_[X.columns] if "cox_ph" in self.models else pd.Series(0.0, index=X.columns)
+        feats = [{"feature": DISPLAY.get(c, c), "value": float(F[c].iat[0]), "z": float(X[c].iat[0]),
+                  "risk_contrib": float(X[c].iat[0] * beta[c])} for c in FEATURE_COLS
+                 if c not in ("season_sin", "season_cos", "is_hotel")]
+        # stage 3: every model's survival at the decision points
+        pts = np.array([7.0, 30.0, 90.0, 180.0])
+        per_model = []
+        for name, m in self.models.items():
+            S = np.clip(m.predict_survival_function(X, pts), 0, 1)[0]
+            per_model.append({"model": name, **{f"S{int(t)}": float(S[i]) for i, t in enumerate(pts)}})
+        s30 = np.array([r["S30"] for r in per_model])
+        grid = np.arange(1.0, cfg.tenure_horizon + 1)
+        S = np.minimum.accumulate(np.clip(self.model.predict_survival_function(X, grid), 0, 1), axis=1)[0]
+        H = self.model.predict_hazard(X, grid)[0]
+        risk = float(self.model.predict_risk_score(X)[0])
+        pct = float(np.searchsorted(self.risk_ref, risk) / len(self.risk_ref) * 100) if self.risk_ref is not None else float("nan")
+        S_t, S_m = float(S[int(cfg.decision_day) - 1]), float(S[int(cfg.margin_horizon) - 1])
+        slope = float(self.model.hazard_slope(X, cfg.decision_day)[0])
+        # stage 4: guardrail evaluation for every offer
+        ev = [{"offer": o.name, "delta_S90": S_m ** o.hazard_multiplier - S_m, "cost": o.cost,
+               "cannibalisation": S_t * o.cannibalization} for o in cfg.offers]
+        for e in ev:
+            e["gross_value"] = e["delta_S90"] * pltv
+            e["net_margin"] = e["gross_value"] - e["cost"] - e["cannibalisation"]
+            e["passes"] = bool(e["net_margin"] > 0)
+        dec = self.recommend([record])[0]
+        mult = {o.name: o.hazard_multiplier for o in cfg.offers}.get(dec["recommended_offer"])
+        return {
+            "features": feats, "sentiment_source": sent_src,
+            "per_model": per_model, "model_spread_S30": float(s30.max() - s30.min()), "model_mean_S30": float(s30.mean()),
+            "grid": grid.tolist(), "S": S.tolist(), "h": H.tolist(),
+            "S_treated": (S ** mult).tolist() if mult else None,
+            "risk_percentile": pct, "S_decision": S_t, "S_margin": S_m, "hazard_slope": slope,
+            "trigger": {"S_below_tau": bool(S_t < cfg.tau_seg), "hazard_rising": bool(slope > 0), "tau_seg": cfg.tau_seg,
+                        "sure_thing": cfg.sure_thing, "lost_cause": cfg.lost_cause},
+            "offers": ev, "pltv": pltv, "decision": dec}
+
     def _sim_data(self) -> tuple[pd.DataFrame, pd.DataFrame]:
         if self._sim_cache is None:
             self.load()
