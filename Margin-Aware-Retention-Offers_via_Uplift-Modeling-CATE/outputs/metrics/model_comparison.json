@@ -1,0 +1,775 @@
+{
+  "best_model": "DragonNet",
+  "selection_rule": "highest DR-OPE net-margin lift of the guardrailed policy pi* on the RCT validation cohort (not the test cohort)",
+  "metrics_reported_on": "RCT test cohort",
+  "n_test": 6934,
+  "cuda": {
+    "cuda": true,
+    "device": "NVIDIA GeForce RTX 3090",
+    "torch": "2.15.0+cu132",
+    "cuda_runtime": "13.2",
+    "memory_total_gb": 25.77,
+    "memory_free_gb": 21.88,
+    "bf16": true
+  },
+  "discount_evaluated": 0.2,
+  "models": {
+    "DragonNet": {
+      "val": {
+        "auuc_margin": -1532.2639888553683,
+        "qini_margin": 4749.35580605312,
+        "auuc_renewal": 182.1349342895667,
+        "qini_renewal": 49.76790454150749,
+        "policy_pi_star": {
+          "policy": "Margin-Aware Guardrailed (pi*)",
+          "treat_rate": 0.14641534836755302,
+          "dr_value_per_customer": 24.87955237685818,
+          "dr_lift_per_customer": 0.8505582213401794,
+          "lift_ci_lo": 0.14188873767852783,
+          "lift_ci_hi": 1.7670313119888306,
+          "ips_value_per_customer": 25.980772233970377,
+          "dr_total_lift": 2527.008475601673,
+          "expected_incentive_spend": 7710.063930776241,
+          "cannibalized_margin": 4214.757099417803,
+          "roi": 0.32775454241236834
+        }
+      },
+      "test": {
+        "auuc_margin": -4658.804587128984,
+        "qini_margin": 10492.07940729562,
+        "auuc_renewal": 507.66074018170747,
+        "qini_renewal": 111.82354928598488,
+        "tau_r_corr_truth": 0.9715179924760661,
+        "tau_r_rmse_truth": 0.034382862752763935,
+        "tau_margin_corr_truth": 0.981529995021917,
+        "ci95_coverage_tau_r": 0.944332275742717,
+        "qini_margin_ci95": [
+          9274.455419428048,
+          11693.76874349945
+        ],
+        "policy_pi_star": {
+          "policy": "Margin-Aware Guardrailed (pi*)",
+          "treat_rate": 0.16152293048745314,
+          "dr_value_per_customer": 24.705232802346515,
+          "dr_lift_per_customer": 0.9476812481880188,
+          "lift_ci_lo": 0.2979724407196045,
+          "lift_ci_hi": 1.5759766101837158,
+          "ips_value_per_customer": 24.608468359207837,
+          "dr_total_lift": 6571.221774935722,
+          "expected_incentive_spend": 19427.557670231203,
+          "cannibalized_margin": 10710.710263675068,
+          "roi": 0.3382422992368613,
+          "oracle_lift_per_customer": 0.7597926744908317
+        },
+        "policies": [
+          {
+            "policy": "No Offer",
+            "treat_rate": 0.0,
+            "dr_value_per_customer": 23.75755159542262,
+            "dr_lift_per_customer": 0.0,
+            "lift_ci_lo": 0.0,
+            "lift_ci_hi": 0.0,
+            "ips_value_per_customer": 23.762171165753955,
+            "dr_total_lift": 0.0,
+            "expected_incentive_spend": 0.0,
+            "cannibalized_margin": 0.0,
+            "roi": NaN,
+            "oracle_lift_per_customer": 0.0
+          },
+          {
+            "policy": "Blanket Discount (Treat All)",
+            "treat_rate": 1.0,
+            "dr_value_per_customer": 16.45120085475428,
+            "dr_lift_per_customer": -7.306351184844971,
+            "lift_ci_lo": -8.159997940063477,
+            "lift_ci_hi": -6.428396701812744,
+            "ips_value_per_customer": 16.473431974554934,
+            "dr_total_lift": -50662.23911571503,
+            "expected_incentive_spend": 88506.02764853783,
+            "cannibalized_margin": 76635.00979099498,
+            "roi": -0.5724156926000282,
+            "oracle_lift_per_customer": -7.427426549281336
+          },
+          {
+            "policy": "Churn-Risk Targeting",
+            "treat_rate": 0.5537929045284107,
+            "dr_value_per_customer": 24.016618995895787,
+            "dr_lift_per_customer": 0.2590672969818115,
+            "lift_ci_lo": -0.46126696467399597,
+            "lift_ci_hi": 0.9826651811599731,
+            "ips_value_per_customer": 23.997315677151967,
+            "dr_total_lift": 1796.372637271881,
+            "expected_incentive_spend": 32343.18804641473,
+            "cannibalized_margin": 20955.97620854214,
+            "roi": 0.05554098855975364,
+            "oracle_lift_per_customer": -0.060627099454351484
+          },
+          {
+            "policy": "Naive Uplift (tau_R>0)",
+            "treat_rate": 0.5253821747908854,
+            "dr_value_per_customer": 23.975007682876196,
+            "dr_lift_per_customer": 0.21745604276657104,
+            "lift_ci_lo": -0.5221707820892334,
+            "lift_ci_hi": 1.0265800952911377,
+            "ips_value_per_customer": 23.91830704935709,
+            "dr_total_lift": 1507.8402005434036,
+            "expected_incentive_spend": 39367.631262875366,
+            "cannibalized_margin": 25013.250485768247,
+            "roi": 0.03830152214327748,
+            "oracle_lift_per_customer": 0.17331352608259773
+          },
+          {
+            "policy": "Margin-Aware Guardrailed (pi*)",
+            "treat_rate": 0.16152293048745314,
+            "dr_value_per_customer": 24.705232802346515,
+            "dr_lift_per_customer": 0.9476812481880188,
+            "lift_ci_lo": 0.2979724407196045,
+            "lift_ci_hi": 1.5759766101837158,
+            "ips_value_per_customer": 24.608468359207837,
+            "dr_total_lift": 6571.221774935722,
+            "expected_incentive_spend": 19427.557670231203,
+            "cannibalized_margin": 10710.710263675068,
+            "roi": 0.3382422992368613,
+            "oracle_lift_per_customer": 0.7597926744908317
+          }
+        ]
+      },
+      "train_seconds": 65.2095844745636,
+      "device": "cuda"
+    },
+    "TARNet": {
+      "val": {
+        "auuc_margin": -1594.880289826954,
+        "qini_margin": 4715.963261262106,
+        "auuc_renewal": 179.6671186870132,
+        "qini_renewal": 48.32691289186702,
+        "policy_pi_star": {
+          "policy": "Margin-Aware Guardrailed (pi*)",
+          "treat_rate": 0.11847862672500842,
+          "dr_value_per_customer": 24.690424784691565,
+          "dr_lift_per_customer": 0.6614305377006531,
+          "lift_ci_lo": 0.009299064055085182,
+          "lift_ci_hi": 1.4986677169799805,
+          "ips_value_per_customer": 25.922890463227265,
+          "dr_total_lift": 1965.1101275086403,
+          "expected_incentive_spend": 6047.944294810402,
+          "cannibalized_margin": 3340.7099208775585,
+          "roi": 0.32492199526289534
+        }
+      },
+      "test": {
+        "auuc_margin": -4551.399710968925,
+        "qini_margin": 10544.805362225507,
+        "auuc_renewal": 507.2590099279351,
+        "qini_renewal": 110.77718566677582,
+        "tau_r_corr_truth": 0.9710800626357358,
+        "tau_r_rmse_truth": 0.034040331232228355,
+        "tau_margin_corr_truth": 0.9807624845777929,
+        "ci95_coverage_tau_r": 0.9542832419959619,
+        "qini_margin_ci95": [
+          9353.408874094841,
+          11815.538217476827
+        ],
+        "policy_pi_star": {
+          "policy": "Margin-Aware Guardrailed (pi*)",
+          "treat_rate": 0.13109316411883473,
+          "dr_value_per_customer": 24.69595832617543,
+          "dr_lift_per_customer": 0.9384067058563232,
+          "lift_ci_lo": 0.3708720803260803,
+          "lift_ci_hi": 1.4977670907974243,
+          "ips_value_per_customer": 25.03897228318502,
+          "dr_total_lift": 6506.912098407745,
+          "expected_incentive_spend": 15237.333841238284,
+          "cannibalized_margin": 8487.60095208228,
+          "roi": 0.427037444096516,
+          "oracle_lift_per_customer": 0.6448024691126162
+        },
+        "policies": [
+          {
+            "policy": "No Offer",
+            "treat_rate": 0.0,
+            "dr_value_per_customer": 23.75755159542262,
+            "dr_lift_per_customer": 0.0,
+            "lift_ci_lo": 0.0,
+            "lift_ci_hi": 0.0,
+            "ips_value_per_customer": 23.762171165753955,
+            "dr_total_lift": 0.0,
+            "expected_incentive_spend": 0.0,
+            "cannibalized_margin": 0.0,
+            "roi": NaN,
+            "oracle_lift_per_customer": 0.0
+          },
+          {
+            "policy": "Blanket Discount (Treat All)",
+            "treat_rate": 1.0,
+            "dr_value_per_customer": 16.45120085475428,
+            "dr_lift_per_customer": -7.306351184844971,
+            "lift_ci_lo": -8.159997940063477,
+            "lift_ci_hi": -6.428396701812744,
+            "ips_value_per_customer": 16.473431974554934,
+            "dr_total_lift": -50662.23911571503,
+            "expected_incentive_spend": 88411.55030123742,
+            "cannibalized_margin": 76635.00979099498,
+            "roi": -0.573027380959815,
+            "oracle_lift_per_customer": -7.427426549281336
+          },
+          {
+            "policy": "Churn-Risk Targeting",
+            "treat_rate": 0.5537929045284107,
+            "dr_value_per_customer": 24.016618995895787,
+            "dr_lift_per_customer": 0.2590672969818115,
+            "lift_ci_lo": -0.46126696467399597,
+            "lift_ci_hi": 0.9826651811599731,
+            "ips_value_per_customer": 23.997315677151967,
+            "dr_total_lift": 1796.372637271881,
+            "expected_incentive_spend": 32013.33570488922,
+            "cannibalized_margin": 20955.97620854214,
+            "roi": 0.05611326023103337,
+            "oracle_lift_per_customer": -0.060627099454351484
+          },
+          {
+            "policy": "Naive Uplift (tau_R>0)",
+            "treat_rate": 0.5674935102394001,
+            "dr_value_per_customer": 23.54557906672416,
+            "dr_lift_per_customer": -0.21197254955768585,
+            "lift_ci_lo": -0.9708758592605591,
+            "lift_ci_hi": 0.5957053303718567,
+            "ips_value_per_customer": 23.322899658626252,
+            "dr_total_lift": -1469.8176586329937,
+            "expected_incentive_spend": 41549.32722186655,
+            "cannibalized_margin": 27766.584276522088,
+            "roi": -0.035375245687719804,
+            "oracle_lift_per_customer": -0.2241430990275646
+          },
+          {
+            "policy": "Margin-Aware Guardrailed (pi*)",
+            "treat_rate": 0.13109316411883473,
+            "dr_value_per_customer": 24.69595832617543,
+            "dr_lift_per_customer": 0.9384067058563232,
+            "lift_ci_lo": 0.3708720803260803,
+            "lift_ci_hi": 1.4977670907974243,
+            "ips_value_per_customer": 25.03897228318502,
+            "dr_total_lift": 6506.912098407745,
+            "expected_incentive_spend": 15237.333841238284,
+            "cannibalized_margin": 8487.60095208228,
+            "roi": 0.427037444096516,
+            "oracle_lift_per_customer": 0.6448024691126162
+          }
+        ]
+      },
+      "train_seconds": 54.23656892776489,
+      "device": "cuda"
+    },
+    "X-Learner": {
+      "val": {
+        "auuc_margin": -1406.3212743315275,
+        "qini_margin": 4814.51127717697,
+        "auuc_renewal": 182.5623595441228,
+        "qini_renewal": 50.15843338908959,
+        "policy_pi_star": {
+          "policy": "Margin-Aware Guardrailed (pi*)",
+          "treat_rate": 0.10602490743857287,
+          "dr_value_per_customer": 24.780900150959656,
+          "dr_lift_per_customer": 0.7519059181213379,
+          "lift_ci_lo": 0.07361264526844025,
+          "lift_ci_hi": 1.522695541381836,
+          "ips_value_per_customer": 25.83427373138639,
+          "dr_total_lift": 2233.912482738495,
+          "expected_incentive_spend": 5899.415625344413,
+          "cannibalized_margin": 3007.9496879349863,
+          "roi": 0.37866673999733275
+        }
+      },
+      "test": {
+        "auuc_margin": -4612.613935338782,
+        "qini_margin": 10499.207348876856,
+        "auuc_renewal": 530.3068716609009,
+        "qini_renewal": 122.94858019208986,
+        "tau_r_corr_truth": 0.9093603440799126,
+        "tau_r_rmse_truth": 0.06390113005141315,
+        "tau_margin_corr_truth": 0.9483882843742178,
+        "ci95_coverage_tau_r": 0.8239111623882319,
+        "qini_margin_ci95": [
+          9325.986928004431,
+          11716.854549221825
+        ],
+        "policy_pi_star": {
+          "policy": "Margin-Aware Guardrailed (pi*)",
+          "treat_rate": 0.11984424574560139,
+          "dr_value_per_customer": 24.46927513875509,
+          "dr_lift_per_customer": 0.7117235064506531,
+          "lift_ci_lo": 0.22558732330799103,
+          "lift_ci_hi": 1.2338322401046753,
+          "ips_value_per_customer": 24.303497757801058,
+          "dr_total_lift": 4935.090793728828,
+          "expected_incentive_spend": 15342.413360238073,
+          "cannibalized_margin": 7843.232217850089,
+          "roi": 0.3216632662576267,
+          "oracle_lift_per_customer": 0.5355231708927652
+        },
+        "policies": [
+          {
+            "policy": "No Offer",
+            "treat_rate": 0.0,
+            "dr_value_per_customer": 23.75755159542262,
+            "dr_lift_per_customer": 0.0,
+            "lift_ci_lo": 0.0,
+            "lift_ci_hi": 0.0,
+            "ips_value_per_customer": 23.762171165753955,
+            "dr_total_lift": 0.0,
+            "expected_incentive_spend": 0.0,
+            "cannibalized_margin": 0.0,
+            "roi": NaN,
+            "oracle_lift_per_customer": 0.0
+          },
+          {
+            "policy": "Blanket Discount (Treat All)",
+            "treat_rate": 1.0,
+            "dr_value_per_customer": 16.45120085475428,
+            "dr_lift_per_customer": -7.306351184844971,
+            "lift_ci_lo": -8.159997940063477,
+            "lift_ci_hi": -6.428396701812744,
+            "ips_value_per_customer": 16.473431974554934,
+            "dr_total_lift": -50662.23911571503,
+            "expected_incentive_spend": 89346.43513673368,
+            "cannibalized_margin": 76635.00979099498,
+            "roi": -0.5670314550119737,
+            "oracle_lift_per_customer": -7.427426549281336
+          },
+          {
+            "policy": "Churn-Risk Targeting",
+            "treat_rate": 0.5537929045284107,
+            "dr_value_per_customer": 24.016618995895787,
+            "dr_lift_per_customer": 0.2590672969818115,
+            "lift_ci_lo": -0.46126696467399597,
+            "lift_ci_hi": 0.9826651811599731,
+            "ips_value_per_customer": 23.997315677151967,
+            "dr_total_lift": 1796.372637271881,
+            "expected_incentive_spend": 32963.53482513302,
+            "cannibalized_margin": 20955.97620854214,
+            "roi": 0.05449575255813397,
+            "oracle_lift_per_customer": -0.060627099454351484
+          },
+          {
+            "policy": "Naive Uplift (tau_R>0)",
+            "treat_rate": 0.6482549754831266,
+            "dr_value_per_customer": 21.0160154247611,
+            "dr_lift_per_customer": -2.7415361404418945,
+            "lift_ci_lo": -3.513209342956543,
+            "lift_ci_hi": -1.8657817840576172,
+            "ips_value_per_customer": 21.355855661680184,
+            "dr_total_lift": -19009.811597824097,
+            "expected_incentive_spend": 61681.62835009097,
+            "cannibalized_margin": 46067.59944405772,
+            "roi": -0.3081924408663258,
+            "oracle_lift_per_customer": -2.9699026333645597
+          },
+          {
+            "policy": "Margin-Aware Guardrailed (pi*)",
+            "treat_rate": 0.11984424574560139,
+            "dr_value_per_customer": 24.46927513875509,
+            "dr_lift_per_customer": 0.7117235064506531,
+            "lift_ci_lo": 0.22558732330799103,
+            "lift_ci_hi": 1.2338322401046753,
+            "ips_value_per_customer": 24.303497757801058,
+            "dr_total_lift": 4935.090793728828,
+            "expected_incentive_spend": 15342.413360238073,
+            "cannibalized_margin": 7843.232217850089,
+            "roi": 0.3216632662576267,
+            "oracle_lift_per_customer": 0.5355231708927652
+          }
+        ]
+      },
+      "train_seconds": 30.03273034095764,
+      "device": "cuda"
+    },
+    "DR-Learner": {
+      "val": {
+        "auuc_margin": -1580.4543764389732,
+        "qini_margin": 4723.448438576675,
+        "auuc_renewal": 175.20661951737455,
+        "qini_renewal": 47.387047731531844,
+        "policy_pi_star": {
+          "policy": "Margin-Aware Guardrailed (pi*)",
+          "treat_rate": 0.07741501178054527,
+          "dr_value_per_customer": 24.57885632974603,
+          "dr_lift_per_customer": 0.5498620867729187,
+          "lift_ci_lo": -0.10951919108629227,
+          "lift_ci_hi": 1.2017593383789062,
+          "ips_value_per_customer": 24.89914466785672,
+          "dr_total_lift": 1633.6402598023415,
+          "expected_incentive_spend": 4651.271232574863,
+          "cannibalized_margin": 2271.541212644617,
+          "roi": 0.35122446705779115
+        }
+      },
+      "test": {
+        "auuc_margin": -5045.53468761415,
+        "qini_margin": 10297.894337882304,
+        "auuc_renewal": 519.9875566975935,
+        "qini_renewal": 118.32993465362684,
+        "tau_r_corr_truth": 0.8253898943793512,
+        "tau_r_rmse_truth": 0.09345846289372545,
+        "tau_margin_corr_truth": 0.9218905571494689,
+        "ci95_coverage_tau_r": 0.816411883472743,
+        "qini_margin_ci95": [
+          9018.595890618424,
+          11491.58037814174
+        ],
+        "policy_pi_star": {
+          "policy": "Margin-Aware Guardrailed (pi*)",
+          "treat_rate": 0.08782809345255264,
+          "dr_value_per_customer": 24.3612682704202,
+          "dr_lift_per_customer": 0.6037166714668274,
+          "lift_ci_lo": 0.18431492149829865,
+          "lift_ci_hi": 1.0279552936553955,
+          "ips_value_per_customer": 24.463083298675453,
+          "dr_total_lift": 4186.171399950981,
+          "expected_incentive_spend": 11799.925143464236,
+          "cannibalized_margin": 5782.397298779752,
+          "roi": 0.3547625386648851,
+          "oracle_lift_per_customer": 0.40039872103178703
+        },
+        "policies": [
+          {
+            "policy": "No Offer",
+            "treat_rate": 0.0,
+            "dr_value_per_customer": 23.75755159542262,
+            "dr_lift_per_customer": 0.0,
+            "lift_ci_lo": 0.0,
+            "lift_ci_hi": 0.0,
+            "ips_value_per_customer": 23.762171165753955,
+            "dr_total_lift": 0.0,
+            "expected_incentive_spend": 0.0,
+            "cannibalized_margin": 0.0,
+            "roi": NaN,
+            "oracle_lift_per_customer": 0.0
+          },
+          {
+            "policy": "Blanket Discount (Treat All)",
+            "treat_rate": 1.0,
+            "dr_value_per_customer": 16.45120085475428,
+            "dr_lift_per_customer": -7.306351184844971,
+            "lift_ci_lo": -8.159997940063477,
+            "lift_ci_hi": -6.428396701812744,
+            "ips_value_per_customer": 16.473431974554934,
+            "dr_total_lift": -50662.23911571503,
+            "expected_incentive_spend": 89945.6385582768,
+            "cannibalized_margin": 76635.00979099498,
+            "roi": -0.5632539823805952,
+            "oracle_lift_per_customer": -7.427426549281336
+          },
+          {
+            "policy": "Churn-Risk Targeting",
+            "treat_rate": 0.5537929045284107,
+            "dr_value_per_customer": 24.016618995895787,
+            "dr_lift_per_customer": 0.2590672969818115,
+            "lift_ci_lo": -0.46126696467399597,
+            "lift_ci_hi": 0.9826651811599731,
+            "ips_value_per_customer": 23.997315677151967,
+            "dr_total_lift": 1796.372637271881,
+            "expected_incentive_spend": 33061.85242404855,
+            "cannibalized_margin": 20955.97620854214,
+            "roi": 0.05433369595362523,
+            "oracle_lift_per_customer": -0.060627099454351484
+          },
+          {
+            "policy": "Naive Uplift (tau_R>0)",
+            "treat_rate": 0.6684453417940582,
+            "dr_value_per_customer": 20.27771159962292,
+            "dr_lift_per_customer": -3.479840040206909,
+            "lift_ci_lo": -4.269584655761719,
+            "lift_ci_hi": -2.6286919116973877,
+            "ips_value_per_customer": 20.493193147998262,
+            "dr_total_lift": -24129.21083879471,
+            "expected_incentive_spend": 67281.25712944625,
+            "cannibalized_margin": 50518.433771999546,
+            "roi": -0.3586319856118494,
+            "oracle_lift_per_customer": -3.6433151407921804
+          },
+          {
+            "policy": "Margin-Aware Guardrailed (pi*)",
+            "treat_rate": 0.08782809345255264,
+            "dr_value_per_customer": 24.3612682704202,
+            "dr_lift_per_customer": 0.6037166714668274,
+            "lift_ci_lo": 0.18431492149829865,
+            "lift_ci_hi": 1.0279552936553955,
+            "ips_value_per_customer": 24.463083298675453,
+            "dr_total_lift": 4186.171399950981,
+            "expected_incentive_spend": 11799.925143464236,
+            "cannibalized_margin": 5782.397298779752,
+            "roi": 0.3547625386648851,
+            "oracle_lift_per_customer": 0.40039872103178703
+          }
+        ]
+      },
+      "train_seconds": 61.28497767448425,
+      "device": "cuda"
+    },
+    "CausalForestDML": {
+      "val": {
+        "auuc_margin": -1579.3527895905067,
+        "qini_margin": 4725.153364735278,
+        "auuc_renewal": 195.05756069372094,
+        "qini_renewal": 55.957455061082065,
+        "policy_pi_star": {
+          "policy": "Margin-Aware Guardrailed (pi*)",
+          "treat_rate": 0.15718613261528105,
+          "dr_value_per_customer": 24.83315218683072,
+          "dr_lift_per_customer": 0.8041579127311707,
+          "lift_ci_lo": -0.1621556431055069,
+          "lift_ci_hi": 1.7136286497116089,
+          "ips_value_per_customer": 26.088057848032005,
+          "dr_total_lift": 2389.153158724308,
+          "expected_incentive_spend": 8239.869580226776,
+          "cannibalized_margin": 4616.412306969885,
+          "roi": 0.2899503609204643
+        }
+      },
+      "test": {
+        "auuc_margin": -4546.310302289361,
+        "qini_margin": 10545.551442329428,
+        "auuc_renewal": 505.63591953154184,
+        "qini_renewal": 111.96475012016883,
+        "tau_r_corr_truth": 0.9535567293295651,
+        "tau_r_rmse_truth": 0.04297830117902666,
+        "tau_margin_corr_truth": 0.97449795661204,
+        "ci95_coverage_tau_r": 0.8869339486587828,
+        "qini_margin_ci95": [
+          9278.455758779002,
+          11800.298619416591
+        ],
+        "policy_pi_star": {
+          "policy": "Margin-Aware Guardrailed (pi*)",
+          "treat_rate": 0.17334871646957023,
+          "dr_value_per_customer": 24.737868690500264,
+          "dr_lift_per_customer": 0.9803170561790466,
+          "lift_ci_lo": 0.3340522348880768,
+          "lift_ci_hi": 1.6125630140304565,
+          "ips_value_per_customer": 24.644980533709514,
+          "dr_total_lift": 6797.518467545509,
+          "expected_incentive_spend": 21101.020326552516,
+          "cannibalized_margin": 11933.45863400517,
+          "roi": 0.3221416956312694,
+          "oracle_lift_per_customer": 0.8135834992502038
+        },
+        "policies": [
+          {
+            "policy": "No Offer",
+            "treat_rate": 0.0,
+            "dr_value_per_customer": 23.75755159542262,
+            "dr_lift_per_customer": 0.0,
+            "lift_ci_lo": 0.0,
+            "lift_ci_hi": 0.0,
+            "ips_value_per_customer": 23.762171165753955,
+            "dr_total_lift": 0.0,
+            "expected_incentive_spend": 0.0,
+            "cannibalized_margin": 0.0,
+            "roi": NaN,
+            "oracle_lift_per_customer": 0.0
+          },
+          {
+            "policy": "Blanket Discount (Treat All)",
+            "treat_rate": 1.0,
+            "dr_value_per_customer": 16.45120085475428,
+            "dr_lift_per_customer": -7.306351184844971,
+            "lift_ci_lo": -8.159997940063477,
+            "lift_ci_hi": -6.428396701812744,
+            "ips_value_per_customer": 16.473431974554934,
+            "dr_total_lift": -50662.23911571503,
+            "expected_incentive_spend": 89301.92203668563,
+            "cannibalized_margin": 76635.00979099498,
+            "roi": -0.5673140953775077,
+            "oracle_lift_per_customer": -7.427426549281336
+          },
+          {
+            "policy": "Churn-Risk Targeting",
+            "treat_rate": 0.5537929045284107,
+            "dr_value_per_customer": 24.016618995895787,
+            "dr_lift_per_customer": 0.2590672969818115,
+            "lift_ci_lo": -0.46126696467399597,
+            "lift_ci_hi": 0.9826651811599731,
+            "ips_value_per_customer": 23.997315677151967,
+            "dr_total_lift": 1796.372637271881,
+            "expected_incentive_spend": 31834.44595561538,
+            "cannibalized_margin": 20955.97620854214,
+            "roi": 0.05642858178767873,
+            "oracle_lift_per_customer": -0.060627099454351484
+          },
+          {
+            "policy": "Naive Uplift (tau_R>0)",
+            "treat_rate": 0.6711854629362561,
+            "dr_value_per_customer": 20.83942078153031,
+            "dr_lift_per_customer": -2.918130874633789,
+            "lift_ci_lo": -3.7546536922454834,
+            "lift_ci_hi": -2.076087474822998,
+            "ips_value_per_customer": 20.935321344483462,
+            "dr_total_lift": -20234.319484710693,
+            "expected_incentive_spend": 61397.25854090511,
+            "cannibalized_margin": 47121.136151810446,
+            "roi": -0.32956389202996494,
+            "oracle_lift_per_customer": -3.065742832731415
+          },
+          {
+            "policy": "Margin-Aware Guardrailed (pi*)",
+            "treat_rate": 0.17334871646957023,
+            "dr_value_per_customer": 24.737868690500264,
+            "dr_lift_per_customer": 0.9803170561790466,
+            "lift_ci_lo": 0.3340522348880768,
+            "lift_ci_hi": 1.6125630140304565,
+            "ips_value_per_customer": 24.644980533709514,
+            "dr_total_lift": 6797.518467545509,
+            "expected_incentive_spend": 21101.020326552516,
+            "cannibalized_margin": 11933.45863400517,
+            "roi": 0.3221416956312694,
+            "oracle_lift_per_customer": 0.8135834992502038
+          }
+        ]
+      },
+      "train_seconds": 12.137333393096924,
+      "device": "cuda"
+    }
+  },
+  "history_dragonnet": [
+    {
+      "epoch": 0,
+      "train_loss": 1.152561324638421,
+      "val_loss": 1.0731617212295532
+    },
+    {
+      "epoch": 1,
+      "train_loss": 1.0647619826207226,
+      "val_loss": 1.0651531219482422
+    },
+    {
+      "epoch": 2,
+      "train_loss": 1.0618530056544522,
+      "val_loss": 1.0657864809036255
+    },
+    {
+      "epoch": 3,
+      "train_loss": 1.061327651431207,
+      "val_loss": 1.0635364055633545
+    },
+    {
+      "epoch": 4,
+      "train_loss": 1.056715504572791,
+      "val_loss": 1.0675545930862427
+    },
+    {
+      "epoch": 5,
+      "train_loss": 1.0562627203870745,
+      "val_loss": 1.0633735656738281
+    },
+    {
+      "epoch": 6,
+      "train_loss": 1.0536561237003164,
+      "val_loss": 1.0626976490020752
+    },
+    {
+      "epoch": 7,
+      "train_loss": 1.0531579074590707,
+      "val_loss": 1.0661729574203491
+    },
+    {
+      "epoch": 8,
+      "train_loss": 1.0534643993764965,
+      "val_loss": 1.0615527629852295
+    },
+    {
+      "epoch": 9,
+      "train_loss": 1.0485509427401567,
+      "val_loss": 1.0582926273345947
+    },
+    {
+      "epoch": 10,
+      "train_loss": 1.0484890935199298,
+      "val_loss": 1.0620617866516113
+    },
+    {
+      "epoch": 11,
+      "train_loss": 1.0488923034045077,
+      "val_loss": 1.056012511253357
+    },
+    {
+      "epoch": 12,
+      "train_loss": 1.0485385712846644,
+      "val_loss": 1.059756875038147
+    },
+    {
+      "epoch": 13,
+      "train_loss": 1.047601131726758,
+      "val_loss": 1.0586109161376953
+    },
+    {
+      "epoch": 14,
+      "train_loss": 1.0464464450350517,
+      "val_loss": 1.05863618850708
+    },
+    {
+      "epoch": 15,
+      "train_loss": 1.046453794442881,
+      "val_loss": 1.0562245845794678
+    },
+    {
+      "epoch": 16,
+      "train_loss": 1.045586176368539,
+      "val_loss": 1.0566105842590332
+    },
+    {
+      "epoch": 17,
+      "train_loss": 1.0456753610945522,
+      "val_loss": 1.0554078817367554
+    },
+    {
+      "epoch": 18,
+      "train_loss": 1.0452404081924627,
+      "val_loss": 1.055131196975708
+    },
+    {
+      "epoch": 19,
+      "train_loss": 1.0454723123324483,
+      "val_loss": 1.057416319847107
+    },
+    {
+      "epoch": 20,
+      "train_loss": 1.0440971984860763,
+      "val_loss": 1.0598273277282715
+    },
+    {
+      "epoch": 21,
+      "train_loss": 1.0436644047268722,
+      "val_loss": 1.0561823844909668
+    },
+    {
+      "epoch": 22,
+      "train_loss": 1.0417925110340664,
+      "val_loss": 1.0555527210235596
+    },
+    {
+      "epoch": 23,
+      "train_loss": 1.0419192494005984,
+      "val_loss": 1.0585495233535767
+    },
+    {
+      "epoch": 24,
+      "train_loss": 1.0420772274952008,
+      "val_loss": 1.0557760000228882
+    },
+    {
+      "epoch": 25,
+      "train_loss": 1.0402370132592247,
+      "val_loss": 1.0560375452041626
+    },
+    {
+      "epoch": 26,
+      "train_loss": 1.038995698309047,
+      "val_loss": 1.05745267868042
+    },
+    {
+      "epoch": 27,
+      "train_loss": 1.041768097460562,
+      "val_loss": 1.056064486503601
+    }
+  ]
+}
