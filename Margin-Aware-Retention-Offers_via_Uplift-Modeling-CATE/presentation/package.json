@@ -1,0 +1,1 @@
+{"name":"retention-deck","private":true,"version":"1.0.0","description":"Builds the end-to-end presentation","scripts":{"build":"node build_deck.js"},"dependencies":{"pptxgenjs":"^4.0.1"}}

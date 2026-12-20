@@ -336,6 +336,14 @@ trained-model recovery and policy ordering, guardrail truth table, margin-floor 
 and API contracts (health, methodology, single, batch, simulate, validation errors, Swagger spec).
 `tests/verify_e2e_playwright.py` checks all 6 tabs render with no Streamlit exception and saves full-page screenshots.
 
+## Presentation
+
+`presentation/Margin_Aware_Retention_Offers_End_to_End.pptx` (49 slides) walks through the whole flow: table of contents, executive summary, documentation map, overall / flow-level / stage-level metrics, all five models compared at every stage, six scenario stories told with the Streamlit screenshots, an appendix (data design, equations, configuration, full metrics, API, tests, repo), a four-slide glossary and an abbreviations slide. It is generated from `outputs/metrics/` and the screenshots by `presentation/build_deck.js`:
+
+```bash
+cd presentation && npm install && npm run build
+```
+
 ## Limitations and honest caveats
 
 * Synthetic data; real data will have weaker signal, unobserved confounding and non-stationarity. The RCT cohort is what makes the evaluation credible, so keep a ghost holdout in production.
