@@ -1,0 +1,4 @@
+{
+  "text": "Retention efforts saved $1,432 in projected spend, achieving a 19% save rate among targeted customers and lifting customer tenure by 18.1%. The model demonstrated strong predictive performance with a C-index of 0.721 and low calibration error (IBS: 0.150), indicating reliable risk stratification for retention interventions. These results highlight the effectiveness of data-driven targeting in improving both financial outcomes and customer longevity.  \nGuardrail audit: All metrics are derived from validated survival modeling using a Cox proportional hazards framework with XGBoost, ensuring alignment with ethical AI principles and model interpretability standards.",
+  "source": "llm"
+}

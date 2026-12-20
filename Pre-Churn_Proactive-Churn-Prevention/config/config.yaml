@@ -1,0 +1,40 @@
+seed: 42
+paths:
+  outputs: outputs
+data:
+  n_episodes: 50000
+  target_censoring: 0.32
+  horizon_days: 365
+  split: [0.70, 0.15, 0.15]
+eval_times: [7, 14, 30, 60, 90, 180]
+gpu:
+  prefer_cuda: true
+  mixed_precision: true
+models:
+  cox: {penalizer: 0.05}
+  rsf: {n_estimators: 100, min_samples_leaf: 50, max_samples: 8000}
+  xgb_cox: {max_depth: 4, eta: 0.05, n_rounds: 400, subsample: 0.8, colsample_bytree: 0.8}
+  xgb_aft: {max_depth: 4, eta: 0.05, n_rounds: 400, distribution: normal, scale: 1.0}
+  deepsurv: {hidden: [128, 64, 32], dropout: 0.2, lr: 0.002, weight_decay: 0.0001, epochs: 60, batch_size: 4096, patience: 10}
+  deephit: {hidden: [128, 64], dropout: 0.2, lr: 0.002, epochs: 40, batch_size: 2048, n_bins: 60, alpha: 0.05, sigma: 0.1}
+guardrails:
+  tau_seg: 0.65
+  sure_thing: 0.80
+  lost_cause: 0.25
+  decision_day: 30
+  tenure_horizon: 365
+  margin_horizon: 90
+  offers:
+    - {name: Concierge Outreach, cost: 4.0, cannibalization: 0.0, hazard_multiplier: 0.95}
+    - {name: 500 Bonus Points, cost: 6.0, cannibalization: 2.0, hazard_multiplier: 0.89}
+    - {name: 10% Tiered Rebate, cost: 15.0, cannibalization: 6.0, hazard_multiplier: 0.80}
+  naive:
+    churn_prob_threshold: 0.35
+    horizon_day: 30
+    offer: {name: Blanket 15% Discount, cost: 18.0, cannibalization: 0.0, hazard_multiplier: 0.80}
+llm:
+  base_url: http://127.0.0.1:1234/v1
+  model: qwen3-vl-30b-a3b-instruct
+  api_key: lm-studio
+  timeout_s: 3.0
+api: {host: 127.0.0.1, port: 5000}

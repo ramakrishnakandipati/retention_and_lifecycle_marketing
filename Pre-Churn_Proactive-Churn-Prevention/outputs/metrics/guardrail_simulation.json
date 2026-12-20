@@ -1,0 +1,32 @@
+{
+  "n": 7500,
+  "tau_seg": 0.65,
+  "budget": null,
+  "naive_churn_prob_threshold": 0.35,
+  "quadrant_counts": {
+    "PROACTIVE_SAVE": 1432,
+    "SURE_THING": 2782,
+    "WATCHLIST": 2802,
+    "LOST_CAUSE": 484
+  },
+  "survival_policy": {
+    "n_treated": 1432,
+    "pct_treated": 0.19093333333333334,
+    "spend": 21209.83609338252,
+    "tenure_lift_pct_portfolio": 1.5875351399768451,
+    "tenure_lift_pct_targeted": 18.139593166320413,
+    "net_margin": 24453.707525750808,
+    "avg_tenure_days_gained": 8.231926864291008
+  },
+  "naive_policy": {
+    "n_treated": 2695,
+    "pct_treated": 0.35933333333333334,
+    "spend": 48510.0,
+    "tenure_lift_pct_portfolio": 3.0183447004816375,
+    "tenure_lift_pct_targeted": 22.473895806512747,
+    "net_margin": 8800.396660683931,
+    "avg_tenure_days_gained": 8.316320921400237
+  },
+  "promo_spend_saved_pct": 56.27739415917847,
+  "tenure_lift_pct": 18.139593166320413
+}

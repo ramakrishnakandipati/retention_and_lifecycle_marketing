@@ -1,0 +1,14 @@
+,importance
+season_cos,0.0034500612
+season_sin,0.0070532374
+tenure_months,0.009659637
+is_hotel,0.05978538
+post_stay_support_sentiment,0.06252177
+loyalty_tier,0.06719807
+unresolved_ticket_flag,0.07371391
+points_redemption_dormancy_days,0.079261854
+points_to_reward_ratio,0.10293463
+email_open_velocity_ratio,0.14981121
+app_session_slope_14d,0.18600671
+ipt_acceleration,0.238888
+ipt_ratio,0.29645497
