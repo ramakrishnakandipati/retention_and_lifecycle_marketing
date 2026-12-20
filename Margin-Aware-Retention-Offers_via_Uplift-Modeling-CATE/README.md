@@ -2,7 +2,7 @@
 
 GPU-accelerated causal-ML system that decides **who should receive a retention discount** by estimating the
 **Conditional Average Treatment Effect on net contribution margin**, then enforcing economic guardrails
-(lower confidence bound, margin floor, ghost holdout). Includes a Flask REST API with Swagger, a 5-tab Streamlit app,
+(lower confidence bound, margin floor, ghost holdout). Includes a Flask REST API with Swagger, a 6-tab Streamlit app (including an end-to-end flow tab),
 and an optional local **Qwen3-VL-30B-A3B-Instruct** copywriter / compliance auditor with offline fallbacks.
 
 > **Everything here runs on synthetic data** with known ground-truth effects, so model recovery can be verified.
@@ -50,7 +50,7 @@ flowchart LR
   R --> SVC[ScoringService]
   SVC --> POL[guardrails.py<br/>quadrant, ENL, LCB, margin floor, ghost holdout]
   POL --> API[Flask API + Swagger]
-  POL --> UI[Streamlit 5 tabs]
+  POL --> UI[Streamlit 6 tabs]
   LLM[(Qwen3-VL local server<br/>OpenAI-compatible)] <--> COPY[llm_copywriter<br/>copy + compliance audit<br/>template fallback]
   POL --> COPY
   COPY --> API
@@ -91,7 +91,8 @@ src/models/                    dragonnet_cuda.py, meta_learners_gpu.py, trainer.
 src/evaluation/                uplift_metrics.py (Qini/AUUC/deciles/IPS/DR-OPE/bootstrap), visualizer.py (300 DPI)
 src/policy/                    guardrails.py, llm_copywriter.py, service.py (shared by API + UI)
 src/api/app.py                 Flask + Flasgger
-src/ui/streamlit_app.py        5-tab dashboard
+src/ui/streamlit_app.py        6-tab dashboard
+src/ui/flow_tab.py             tab 6: end-to-end flow, per-stage metrics and worked examples
 tests/                         test_math_and_models.py (20 tests), verify_e2e_playwright.py
 run_e2e.sh / run_e2e.ps1       full pipeline, from data to Playwright screenshots
 outputs/{data,models,feature_viz,plots,metrics,screenshots,logs}
@@ -126,7 +127,7 @@ If the server is down, copy generation falls back to templates, banner audit rep
 ./run_e2e.sh            # ~5.5 min on an RTX 3090 (FAST=1 ./run_e2e.sh for a smoke run)
 # Windows PowerShell:  .\run_e2e.ps1
 ```
-Steps: env check → data → features → train → evaluate/plots → pytest → launch API (:5055) + UI (:8611) → Playwright over all 5 tabs → shutdown (only the processes the script started).
+Steps: env check → data → features → train → evaluate/plots → pytest → launch API (:5055) + UI (:8611) → Playwright over all 6 tabs → shutdown (only the processes the script started).
 
 Manual: `python -m src.api.app` · `streamlit run src/ui/streamlit_app.py --server.port 8611` · Swagger UI at `http://127.0.0.1:5055/apidocs`.
 
@@ -218,14 +219,34 @@ Portfolio simulator (all 50k customers, model-estimated; `POST /api/v1/policy/si
 
 Figures (300 DPI) in `outputs/plots/`: `qini_and_uplift_curves.png`, `decile_calibration.png`, `policy_comparison.png`, `model_benchmark.png`, `quadrant_segmentation.png`, `dragonnet_training_curve.png`.
 
-### Streamlit app (screenshots from `run_e2e.sh`)
+### Streamlit app (full-height screenshots from `run_e2e.sh`, in `outputs/screenshots/`)
 
-| | |
+| Tab | Screenshot |
 |---|---|
-| ![](outputs/screenshots/tab1_executive_kpi.png) | ![](outputs/screenshots/tab2_uplift_benchmarks.png) |
-| ![](outputs/screenshots/tab3_quadrants.png) | ![](outputs/screenshots/tab4_inspector_qwen.png) |
+| 1 · Executive KPI & policy simulator | ![](outputs/screenshots/tab1_executive_kpi.png) |
+| 2 · Uplift curves & model benchmarks | ![](outputs/screenshots/tab2_uplift_benchmarks.png) |
+| 3 · Quadrants & guardrail explorer | ![](outputs/screenshots/tab3_quadrants.png) |
+| 4 · Customer inspector & Qwen3-VL studio | ![](outputs/screenshots/tab4_inspector_qwen.png) |
+| 5 · Methodology & API docs | ![](outputs/screenshots/tab5_methodology_api.png) |
+| 6 · **End-to-end flow & metrics** | ![](outputs/screenshots/tab6_end_to_end_flow.png) |
 
-Tab 5 (methodology + live API tester): `outputs/screenshots/tab5_methodology_api.png`.
+### End-to-end flow (Tab 6)
+
+Tab 6 walks the whole pipeline in six stages. Each stage has a flow diagram whose nodes carry live metrics, a metrics row/table,
+and **at least two worked examples**. Three real customers from the RCT test cohort are tracked through every stage so the examples connect:
+**A** Persuadable (offer sent), **B** Sure Thing (suppressed), **C** Sleeping Dog (suppressed); a fourth, **D**, is a borderline case at the guardrail stage.
+All values come from `outputs/` artifacts at render time (ground truth appears only as a labelled synthetic check).
+
+| Stage | Flow | Stage metrics (this run) | Worked examples |
+|---|---|---|---|
+| 1 Data & features | generator → RCT/observational assignment → raw logs → 10 features + M, G, C → splits | 50,000 customers; archetype mix 25/35/28/12; naive observed effect **−25.5%** vs true **+6.4%**; treated share 35.2%; RCT max standardized mean difference 0.023 | A and B: raw log fields → engineered features (basket $119 → margin 68.6%, elasticity 1.88, M = $81.71, C = $23.81, …) |
+| 2 Training (GPU) | nuisance → DragonNet/TARNet → X/DR-Learner → CausalForestDML → select | DragonNet 65 s, corr with truth 0.972, 95% CI coverage 94%; others in the table in section 7 | A, C, B: five models' τ̂_R ± 1.96σ vs truth, e.g. A truth +0.293 vs DragonNet +0.315 ± 0.063 |
+| 3 Evaluation (RCT) | score → Qini/AUUC → deciles → DR-OPE of 4 policies | Qini 10,492; π\* +$0.95/cust vs blanket −$7.31/cust | Decile 1: predicted +$7.55, observed +$5.60 (±5.54); decile 10: predicted −$27.55, observed −$28.17 (±2.35) |
+| 4 Guardrails | quadrant → τ_margin > 0 → LCB → margin floor → ghost holdout → decision | funnel on 6,934: 1,573 → 1,180 → 1,180 → **1,120 offers (16.2%)**; 60 ghost-held out; all offers are Persuadables (61.6% of that quadrant) | A SEND (τ_margin $8.31, LCB $5.27); B SUPPRESS (−$18.89, Sure-Thing cannibalization); C SUPPRESS (−$12.27, Sleeping Dog); D SUPPRESS (+$1.73 but LCB −$0.74) |
+| 5 Copy & compliance | approved Persuadable → LLM → regex audit → LLM reviewer → ship or template | regex audit 7/7 labelled probe strings correct; local LLM online | compliant 20%-off copy passes; "30% off … biggest discount ever" rejected (unauthorized depth 30%); live LLM button for A |
+| 6 Serving & portfolio | `/score/single` → `/score/batch` → `/policy/simulate` → 50k-customer GPU simulation | π\* +7.4% of baseline portfolio margin at 10% off, +3.8% at 20% off | 10% off: π\* +$88,869 vs blanket −$129,381; 20% off: π\* +$45,578 vs blanket −$387,245 |
+
+The "overall pipeline result" header on the tab summarizes the run: best model, π\* and blanket lift per customer, offer rate, ROI, cannibalized margin saved ($65,924, 86% less than blanket on the test cohort), plus the guardrail funnel chart.
 
 ---
 
@@ -313,7 +334,7 @@ curl -s -X POST http://127.0.0.1:5055/api/v1/score/single -H "Content-Type: appl
 archetype mix and τ ranges, confounding vs RCT, no-leakage, ENL ≡ margin-CATE, Qini/DR-OPE on a known effect, DragonNet CUDA forward/backward and CATE recovery,
 trained-model recovery and policy ordering, guardrail truth table, margin-floor monotonicity, ghost-holdout determinism/rate/audit log, LLM compliance regex and offline fallback,
 and API contracts (health, methodology, single, batch, simulate, validation errors, Swagger spec).
-`tests/verify_e2e_playwright.py` checks all 5 tabs render with no Streamlit exception and saves full-page screenshots.
+`tests/verify_e2e_playwright.py` checks all 6 tabs render with no Streamlit exception and saves full-page screenshots.
 
 ## Limitations and honest caveats
 

@@ -1,4 +1,4 @@
-"""5-tab Streamlit dashboard: policy simulator, benchmarks, quadrants, inspector + Qwen3-VL studio, methodology/API."""
+"""6-tab Streamlit dashboard: policy simulator, benchmarks, quadrants, inspector + Qwen3-VL studio, methodology/API, end-to-end flow."""
 from __future__ import annotations
 
 import json
@@ -16,6 +16,7 @@ import requests
 import streamlit as st
 
 from src.data.feature_engineering import FEATURES, load_modeling_frame
+from src.ui import flow_tab
 from src.evaluation import uplift_metrics as um
 from src.policy import guardrails as gr
 from src.policy.llm_copywriter import audit_banner, generate_copy, llm_status
@@ -81,9 +82,9 @@ with st.sidebar:
 
 st.title("Margin-Aware Retention Offers via Uplift Modeling (CATE)")
 st.caption("Send offers only where the *net contribution margin* lift is positive, reliably so (LCB), and above the margin floor.")
-t1, t2, t3, t4, t5 = st.tabs(["1 · Executive KPI & Policy Simulator", "2 · Uplift Curves & Model Benchmarks",
-                              "3 · Quadrants & Guardrail Explorer", "4 · Customer Inspector & Qwen3-VL Studio",
-                              "5 · Methodology & API Docs"])
+t1, t2, t3, t4, t5, t6 = st.tabs(["1 · Executive KPI & Policy Simulator", "2 · Uplift Curves & Model Benchmarks",
+                                  "3 · Quadrants & Guardrail Explorer", "4 · Customer Inspector & Qwen3-VL Studio",
+                                  "5 · Methodology & API Docs", "6 · End-to-End Flow & Metrics"])
 
 # ------------------------------------------------------------------ TAB 1
 with t1:
@@ -286,3 +287,7 @@ with t5:
             st.json(r.json)
         except Exception as e:
             st.error(str(e))
+
+# ------------------------------------------------------------------ TAB 6
+with t6:
+    flow_tab.render(S, te, preds, metrics, CFG)

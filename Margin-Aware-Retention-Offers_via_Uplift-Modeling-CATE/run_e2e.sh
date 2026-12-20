@@ -58,7 +58,7 @@ wait_http "http://$API_HOST:$API_PORT/health"
 wait_http "http://127.0.0.1:$UI_PORT/_stcore/health"
 echo "API health:"; curl -fsS "http://$API_HOST:$API_PORT/health" | "$PY" -c "import sys,json; d=json.load(sys.stdin); print(' gpu:', d['gpu']['name'], '| model:', d['model']['best_model'], '| llm online:', d['llm']['online'])"
 
-step "8/8 Playwright: verify all 5 Streamlit tabs + screenshots"
+step "8/8 Playwright: verify all 6 Streamlit tabs + screenshots"
 "$PY" tests/verify_e2e_playwright.py "http://127.0.0.1:$UI_PORT"
 
 step "Done - artifacts"
