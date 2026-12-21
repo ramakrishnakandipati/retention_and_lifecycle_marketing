@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+outputs/models/
+outputs/metrics/
+outputs/plots/
+outputs/logs/
+.pytest_cache/

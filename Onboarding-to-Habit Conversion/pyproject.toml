@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "onboarding-habit-activation"
+version = "1.0.0"
+description = "GPU-accelerated Onboarding-to-Habit (second-order activation) prediction, SHAP friction drivers, guardrail policy and local Qwen3-VL journeys"
+requires-python = ">=3.10"
+dependencies = [
+  "torch>=2.4",
+  "xgboost>=2.0",
+  "lightgbm>=4.0",
+  "shap>=0.45",
+  "scikit-learn>=1.4",
+  "numpy",
+  "pandas",
+  "scipy",
+  "joblib",
+  "pyyaml",
+  "pydantic>=2",
+  "python-dotenv",
+  "matplotlib",
+  "plotly",
+  "flask>=3",
+  "flasgger",
+  "streamlit>=1.35",
+  "requests",
+  "openai>=1.0",
+]
+
+[project.optional-dependencies]
+viz = ["umap-learn"]
+test = ["pytest", "playwright"]
+
+[tool.setuptools.packages.find]
+include = ["src*", "api*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

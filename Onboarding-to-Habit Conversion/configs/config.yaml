@@ -1,0 +1,66 @@
+seed: 42
+
+windows:
+  obs_hours: 48            # Delta t : observation window [T0, T0+48h]
+  target_days: 60          # target window (T0+48h, T0+60d]
+
+data:
+  n_customers: 60000
+  start_date: "2024-01-01"
+  n_cohort_days: 360
+  domains: [ecommerce, hospitality]
+  domain_mix: [0.6, 0.4]
+  max_seq_len: 32
+
+split:                      # out-of-time by T0 (cohort date)
+  train_frac: 0.60
+  calib_frac: 0.15          # calibration + early stopping; remainder = test
+
+markov:
+  alpha: 0.5
+
+sequence_encoder:
+  d_model: 32
+  n_heads: 4
+  n_layers: 2
+  dropout: 0.1
+  epochs: 8
+  batch_size: 1024
+  lr: 0.002
+  compile: true
+
+tabular:
+  backend: xgboost         # xgboost | lightgbm
+  calibration: platt       # platt | isotonic
+  xgb:
+    n_estimators: 600
+    learning_rate: 0.05
+    max_depth: 6
+    subsample: 0.8
+    colsample_bytree: 0.8
+    min_child_weight: 5
+    early_stopping_rounds: 40
+
+policy:
+  p_high: 0.40             # propensity threshold (calibrated p)
+  friction_high: 0.08      # friction impact index threshold (log-odds units)
+  min_margin: 0.0          # guardrail: net CM must exceed this to act
+  # 4-quadrant matrix: (propensity, friction) -> action; failing the margin guardrail falls back to Low_Cost_Cadence, then No_Action
+  matrix:
+    high_p_low_f:  Suppress_Discount
+    high_p_high_f: Service_Recovery
+    low_p_high_f:  Service_Recovery
+    low_p_low_f:   Replenishment_Nudge
+  # per-action assumptions (no counterfactual in data -> effect sizes are assumed)
+  actions:
+    Suppress_Discount:   {rel_lift: -0.02, incentive_cost: 0.0, channel_cost: 0.02, subsidy_saved: 4.0}
+    Replenishment_Nudge: {rel_lift: 0.12, incentive_cost: 1.5, channel_cost: 0.05, subsidy_saved: 0.0}
+    Service_Recovery:    {rel_lift: 0.18, incentive_cost: 4.0, channel_cost: 0.40, subsidy_saved: 0.0}
+    Low_Cost_Cadence:    {rel_lift: 0.06, incentive_cost: 0.0, channel_cost: 0.03, subsidy_saved: 0.0}
+  ab:
+    alpha: 0.05
+    power: 0.80
+
+llm:
+  max_tokens: 400
+  temperature: 0.4
