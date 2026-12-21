@@ -194,3 +194,17 @@ def test_manifest_indexes_artifacts():
     m = json.loads((om.root / "manifest.json").read_text(encoding="utf-8"))
     assert "models/linear_thompson_gpu.pt" in m["artifacts"] and "plots/ope_policy_comparison_ci.png" in m["artifacts"]
     assert shutil.which("python") is not None
+
+
+def test_end_to_end_flow_report_complete():
+    """Every stage carries metrics and at least two worked examples; the scorecard and KPI table are populated."""
+    import json
+    flow = json.loads(get_output_manager().path("metrics", "end_to_end_flow.json").read_text(encoding="utf-8"))
+    assert len(flow["stages"]) == 9
+    for s in flow["stages"]:
+        assert len(s["metrics"]) >= 3, s["id"]
+        assert len(s["examples"]) >= 2, s["id"]
+        for ex in s["examples"]:
+            assert ex["rows"] and all(len(r) == len(ex["columns"]) for r in ex["rows"]), (s["id"], ex["title"])
+    assert len(flow["overall"]["scorecard"]["rows"]) >= 6 and len(flow["overall"]["kpi_table"]["rows"]) >= 7
+    assert len(flow["customers"]) == 3

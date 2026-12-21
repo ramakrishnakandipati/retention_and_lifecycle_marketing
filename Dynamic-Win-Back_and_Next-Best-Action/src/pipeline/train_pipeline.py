@@ -73,6 +73,10 @@ def train_all(cfg: dict[str, Any] | None = None, n_users: int | None = None) -> 
     cfg = cfg or load_config()
     om, dev = get_output_manager(), get_device()
     print_telemetry(log)
+    t_start = time.time()
+    ts: dict[str, Any] = {}
+    if torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()
     torch.manual_seed(int(cfg["seed"])); np.random.seed(int(cfg["seed"]))
     hist_path = om.path("metrics", "training_history.jsonl")
     hist_path.write_text("", encoding="utf-8")
@@ -80,6 +84,16 @@ def train_all(cfg: dict[str, Any] | None = None, n_users: int | None = None) -> 
     data, hid, split = build_dataset(cfg, sim, n_users)
     torch.save({"data": data, "hid": hid, "split": split}, om.cache_dir / "logged_dataset.pt")
     b = Bundle(cfg, sim, data, hid, split, None, None, None, None, None, {})  # type: ignore[arg-type]
+    hosp = hid["industry"][data["user"]] > 0
+    ts["dataset"] = {"n_users": int(split.numel()), "n_decisions": int(data["arm"].numel()), "touch_rate": float((data["arm"] != 0).float().mean()),
+                     "conversion_per_decision": float(data["conv"].mean()), "optout_per_decision": float(data["opt"].mean()),
+                     "mean_reward": float(data["reward"].mean()), "reward_std": float(data["reward"].std()),
+                     "users_converted": float(torch.unique(data["user"][data["conv"] > 0]).numel() / split.numel()),
+                     "users_opted_out": float(torch.unique(data["user"][data["opt"] > 0]).numel() / split.numel()),
+                     "hospitality_share": float(hid["industry"].mean()), "mean_days_dormant": float(data["ctx"][data["day"] == 0][:, CI["days_dormant"]].mean()),
+                     "split_users": {"train": int((split == 0).sum()), "val": int((split == 1).sum()), "test": int((split == 2).sum())},
+                     "rows_per_split": {"train": int(b.rows(0).sum()), "val": int(b.rows(1).sum()), "test": int(b.rows(2).sum())},
+                     "logging_epsilon": float(cfg["simulator"]["epsilon_logging"]), "min_propensity": float(data["propensity"].min())}
     tr, va = b.subset(0), b.subset(1)
     xtr, xva = build_x(tr["ctx"].to(dev)), build_x(va["ctx"].to(dev))
     prep = FeaturePreprocessor().fit(xtr, tr["reward"].to(dev))
@@ -98,6 +112,9 @@ def train_all(cfg: dict[str, Any] | None = None, n_users: int | None = None) -> 
         pv = (phi_arms(xva, va["arm"].to(dev)) @ lin.theta.float()) * prep.reward_scale
         lin_val_mse = float(((pv - va["reward"].to(dev)) ** 2).mean())
     log.info(f"linear_ts fitted on {lin.n_updates} rows in {time.time() - t0:.1f}s, val MSE {lin_val_mse:.3f}")
+    rv_var = float(va["reward"].var())
+    ts["linear_ts"] = {"rows": int(lin.n_updates), "d": int(lin.d), "seconds": round(time.time() - t0, 2), "val_mse": lin_val_mse,
+                        "val_r2": 1 - lin_val_mse / rv_var, "v": lin.v, "ridge_lambda": lin.lam}
     b.lin = lin
 
     # ---- Neural TS
@@ -109,6 +126,9 @@ def train_all(cfg: dict[str, Any] | None = None, n_users: int | None = None) -> 
         om.append_jsonl("metrics", "training_history.jsonl", h)
     neu.save(om.path("models", "neural_thompson_gpu.pt")); om.register("models", "neural_thompson_gpu.pt", "backbone + Bayesian last layer")
     log.info(f"neural_ts trained in {time.time() - t0:.1f}s, sigma_hat={neu.sigma:.3f}")
+    ts["neural_ts"] = {"epochs": len(neu.history), "seconds": round(time.time() - t0, 2), "train_mse": neu.history[-1]["train_mse"],
+                        "val_mse": neu.history[-1]["val_mse"], "sigma_hat": neu.sigma,
+                        "feature_dim": neu.m, "parameters": int(sum(p.numel() for p in neu.net.parameters()))}
     b.neu = neu
 
     # ---- CQL
@@ -119,6 +139,9 @@ def train_all(cfg: dict[str, Any] | None = None, n_users: int | None = None) -> 
         om.append_jsonl("metrics", "training_history.jsonl", h)
     cql.save(om.path("models", "offline_cql_gpu.pt")); om.register("models", "offline_cql_gpu.pt", "CQL Q-network + target")
     log.info(f"cql trained in {time.time() - t0:.1f}s")
+    h = cql.history[-1]
+    ts["cql"] = {"epochs": len(cql.history), "seconds": round(time.time() - t0, 2), "val_bellman": h["val_bellman"], "val_conservative": h["val_conservative"],
+                  "q_mean": h["q_mean"], "gamma": cfg["cql"]["gamma"], "alpha": cfg["cql"]["alpha"]}
     b.cql = cql
 
     # ---- XGBoost nuisance
@@ -130,6 +153,26 @@ def train_all(cfg: dict[str, Any] | None = None, n_users: int | None = None) -> 
         om.register("models", n, "GPU XGBoost nuisance / auxiliary model")
     log.info(f"xgboost (device=cuda) nuisance models trained in {time.time() - t0:.1f}s")
     b.xgb = xg
+    from sklearn.metrics import roc_auc_score
+    av, rvv = va["arm"].to(dev), va["reward"].to(dev)
+    mu_v = xg.mu_arm(xva, av)
+    touch = (va["arm"] != 0).to(dev)
+    from src.data.feature_engineering import xz_arms
+    po = xg.optout.predict_proba(xz_arms(xva[touch], av[touch]).cpu().numpy())[:, 1]
+    allowed_v, _ = sim.masker.mask(va["ctx"].to(dev))
+    p_hat = xg.propensity_arm(xva, allowed_v, av)
+    ts["xgboost"] = {"device": "cuda" if torch.cuda.is_available() else "cpu", "seconds": round(time.time() - t0, 2),
+                     "reward_val_rmse": float(((mu_v - rvv) ** 2).mean().sqrt()),
+                     "reward_val_r2": float(1 - ((mu_v - rvv) ** 2).mean() / rvv.var()),
+                     "conversion_val_auc": float(roc_auc_score(va["conv"].numpy(), xg.prob_conversion(xva, av).cpu().numpy())),
+                     "optout_val_auc": float(roc_auc_score(va["opt"][touch.cpu()].numpy(), po)),
+                     "propensity_nll_est": float(-torch.log(p_hat.clamp(min=1e-6)).mean()),
+                     "propensity_nll_true": float(-torch.log(va["propensity"].to(dev).clamp(min=1e-6)).mean())}
+    ts["total_seconds"] = round(time.time() - t_start, 1)
+    ts["peak_vram_mb"] = round(torch.cuda.max_memory_allocated() / 1e6, 1) if torch.cuda.is_available() else 0.0
+    ts["gpu"] = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    om.write_json("metrics", "training_summary.json", ts, "per-stage training metrics (timings, validation fit, AUCs)")
+    b.extras["training_summary"] = ts
     return b
 
 

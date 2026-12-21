@@ -1,4 +1,4 @@
-"""5-tab Streamlit workbench: live NBA decision, 14-day CQL journey, OPE dashboard, artifact gallery/telemetry, math & architecture."""
+"""6-tab Streamlit workbench: live NBA decision, 14-day CQL journey, OPE dashboard, artifact gallery/telemetry, math & architecture, end-to-end flow."""
 from __future__ import annotations
 
 import json
@@ -80,8 +80,8 @@ st.markdown(
     f"<span class='pill {'ok' if llm_h['reachable'] else 'warn'}'>Qwen3-VL-30B-A3B {'online' if llm_h['reachable'] else 'offline → templates'}</span>"
     f"<span class='pill'>{reg.n_arms} arms = 180 touch + holdout</span>", unsafe_allow_html=True)
 
-T1, T2, T3, T4, T5 = st.tabs(["1 · Live NBA Decision", "2 · 14-Day CQL Journey", "3 · OPE & Policy Comparison",
-                              "4 · Artifacts & GPU Telemetry", "5 · Math & Architecture"])
+T1, T2, T3, T4, T5, T6 = st.tabs(["1 · Live NBA Decision", "2 · 14-Day CQL Journey", "3 · OPE & Policy Comparison",
+                                  "4 · Artifacts & GPU Telemetry", "5 · Math & Architecture", "6 · End-to-End Flow"])
 
 # =============================================================================================== TAB 1
 with T1:
@@ -425,3 +425,13 @@ with T5:
         if isinstance(js, dict) and "masked_arms" in js:
             js = {**{k: v for k, v in js.items() if k != "masked_arms"}, "masked_arms": f"{len(js['masked_arms'])} arms (omitted)"}
         st.json(js, expanded=2)
+
+
+# =============================================================================================== TAB 6
+with T6:
+    from ui.flow_tab import load_flow, render
+    _flow = load_flow()
+    if _flow is None:
+        st.warning("`outputs/metrics/end_to_end_flow.json` not found - run `python scripts/run_e2e.py` first.")
+    else:
+        render(_flow)

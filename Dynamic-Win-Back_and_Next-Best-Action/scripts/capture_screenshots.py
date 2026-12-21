@@ -1,4 +1,4 @@
-"""Launch Flask + Streamlit, verify every endpoint and all 5 tabs, and save 1920x1080 screenshots to outputs/screenshots/.
+"""Launch Flask + Streamlit, verify every endpoint and all 6 tabs, and save 1920x1080 screenshots to outputs/screenshots/.
 
     python scripts/capture_screenshots.py
 """
@@ -21,7 +21,8 @@ from src.utils.output_manager import get_output_manager  # noqa: E402
 
 TABS = [("streamlit_tab1_decision.png", "1 · Live NBA Decision"), ("streamlit_tab2_cql_journey.png", "2 · 14-Day CQL Journey"),
         ("streamlit_tab3_ope_eval.png", "3 · OPE & Policy Comparison"), ("streamlit_tab4_telemetry.png", "4 · Artifacts & GPU Telemetry"),
-        ("streamlit_tab5_math_docs.png", "5 · Math & Architecture")]
+        ("streamlit_tab5_math_docs.png", "5 · Math & Architecture"),
+        ("streamlit_tab6_end_to_end_flow.png", "6 · End-to-End Flow")]
 SAMPLE = {"user_id": "shot-1", "days_dormant": 400, "historical_ltv": 600, "gross_margin_rate": 0.4, "touches_last_7d": 1, "unopened_streak": 1,
           "sms_opt_in": True, "local_hour": 9, "seasonality_delta_days": 10, "preferred_channel": "email"}
 
@@ -117,7 +118,7 @@ def run_capture() -> dict[str, Any]:
                 results["tabs"][label] = {"exceptions": errors, "chars": len(body)}
                 # Streamlit scrolls inside its main container: grow the viewport to the content height (width stays 1920)
                 h = page.evaluate("document.querySelector('[data-testid=\"stMain\"]').scrollHeight")
-                page.set_viewport_size({"width": 1920, "height": int(min(max(h + 60, 1080), 9000))})
+                page.set_viewport_size({"width": 1920, "height": int(min(max(h + 60, 1080), 15000))})
                 page.wait_for_timeout(1500)
                 page.screenshot(path=str(out_dir / fname))
                 page.set_viewport_size({"width": 1920, "height": 1080})

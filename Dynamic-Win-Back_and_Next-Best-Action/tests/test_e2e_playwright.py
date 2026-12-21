@@ -1,4 +1,4 @@
-"""Headless-Chromium verification: launches Flask + Streamlit, checks all endpoints and all 5 tabs, saves 6 screenshots."""
+"""Headless-Chromium verification: launches Flask + Streamlit, checks all endpoints and all 6 tabs, saves 7 screenshots."""
 from __future__ import annotations
 
 import sys
@@ -31,14 +31,14 @@ def test_swagger_live_call(captured):
     assert captured["swagger_status"] == "200"
 
 
-def test_all_five_tabs_render_without_errors(captured):
-    assert len(captured["tabs"]) == 5
+def test_all_six_tabs_render_without_errors(captured):
+    assert len(captured["tabs"]) == 6
     for label, r in captured["tabs"].items():
         assert r["exceptions"] == 0, label
         assert r["chars"] > 500, f"{label} looks empty"
 
 
-def test_six_screenshots_saved(captured):
+def test_seven_screenshots_saved(captured):
     from PIL import Image
     om = get_output_manager()
     for name in EXPECTED_ARTIFACTS["screenshots"]:
@@ -46,4 +46,4 @@ def test_six_screenshots_saved(captured):
         assert p.exists() and p.stat().st_size > 20_000, name
         with Image.open(p) as im:
             assert im.size[0] == 1920 and im.size[1] >= 1080, (name, im.size)
-    assert len(TABS) == 5
+    assert len(TABS) == 6

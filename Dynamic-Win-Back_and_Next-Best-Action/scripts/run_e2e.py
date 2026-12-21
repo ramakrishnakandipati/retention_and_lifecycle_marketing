@@ -71,6 +71,10 @@ def main() -> None:
         log.info(f"sample {req['user_id']}: {d['selected_arm']['label']} p={d['propensity']} copy via {d['creative']['source']}")
     om.write_json("metrics", "sample_inference_demo.json", demo, "sample decisions with local-LLM copy and diagnostics")
 
+    from src.flow_report import build_flow_report
+    flow = build_flow_report(bundle, res, eng)
+    log.info(f"end-to-end flow report written: {len(flow['stages'])} stages x {len(flow['customers'])} worked examples")
+
     from api.app import app
     c = app.test_client()
     for req in SAMPLES[:2]:

@@ -25,9 +25,10 @@ EXPECTED_ARTIFACTS: dict[str, list[str]] = {
                                "arm_selection_heatmap.png", "guardrail_masking_funnel.png",
                                "feature_importance_shap.png"],
     "screenshots": ["api_swagger_docs.png", "streamlit_tab1_decision.png", "streamlit_tab2_cql_journey.png",
-                    "streamlit_tab3_ope_eval.png", "streamlit_tab4_telemetry.png", "streamlit_tab5_math_docs.png"],
+                    "streamlit_tab3_ope_eval.png", "streamlit_tab4_telemetry.png", "streamlit_tab5_math_docs.png", "streamlit_tab6_end_to_end_flow.png"],
     "metrics": ["training_history.jsonl", "ope_evaluation_summary.json", "policy_kpi_comparison.csv",
-                "guardrail_audit_stats.json", "inference_latency_bench.json"],
+                "guardrail_audit_stats.json", "inference_latency_bench.json", "training_summary.json",
+                "end_to_end_flow.json"],
     "logs": ["pipeline_execution.log", "api_requests.jsonl", "llm_generation.jsonl"],
 }
 

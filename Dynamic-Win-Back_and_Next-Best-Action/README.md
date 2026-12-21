@@ -11,7 +11,7 @@ limit and a contribution-margin floor. A local `qwen3-vl-30b-a3b-instruct` model
 | Nuisance models | GPU XGBoost (`device="cuda"`, `tree_method="hist"`): reward $\hat\mu(x,a)$, logging propensity $\hat\pi_0(a\mid x)$, conversion and opt-out classifiers |
 | Evaluation | IPS / SNIPS / DM / Doubly-Robust OPE with user-clustered bootstrap CIs, closed-loop 14-day simulator rollouts, online regret, guardrail audit |
 | Serving | Flask + flasgger (`/apidocs`), Pydantic validation, JSON audit log, **< 25 ms** decision SLA tracking |
-| UI | 5-tab Streamlit workbench |
+| UI | 6-tab Streamlit workbench (tab 6 = end-to-end flow with worked examples and per-stage metrics) |
 | Artifacts | Everything lands in a centrally managed, indexed `outputs/` tree (`src/utils/output_manager.py`) |
 
 > **Everything below was measured by `python scripts/run_e2e.py` on one RTX 3090 against a *synthetic* simulator with a hidden ground truth.**
@@ -29,8 +29,9 @@ cp .env.example .env                   # optional: OPENAI_BASE_URL, LLM_MODEL, p
 python scripts/run_e2e.py              # ~3.5 min on an RTX 3090: data -> train -> OPE -> plots -> latency -> LLM demo
 python api/app.py                      # http://127.0.0.1:5057/apidocs
 streamlit run ui/streamlit_app.py      # http://localhost:8501
-python scripts/capture_screenshots.py  # 6 screenshots into outputs/screenshots/
-pytest -q                              # 44 tests (unit, API, outputs validity, headless-browser)
+python scripts/capture_screenshots.py  # 7 screenshots into outputs/screenshots/
+python scripts/build_readme_flow.py    # regenerate the README flow section from outputs/metrics/end_to_end_flow.json
+pytest -q                              # 45 tests (unit, API, outputs validity, headless-browser)
 ```
 
 The local LLM is optional: with the server offline every LLM feature falls back to a deterministic template (logged with `fallback: true`).
@@ -73,7 +74,7 @@ src/guardrails/              action_masking (vectorised A_t + reasons)
 src/models/                  linear_thompson_gpu, neural_thompson_gpu, offline_cql_gpu, reward_propensity_gpu
 src/evaluation/              ope_estimators, plots, feature_visualizer
 src/pipeline/                train_pipeline (train + evaluate), inference_engine, policies
-api/app.py                   Flask + Swagger         ui/streamlit_app.py   5-tab workbench
+api/app.py                   Flask + Swagger         ui/streamlit_app.py   6-tab workbench (+ flow_tab.py)
 scripts/run_e2e.py, capture_screenshots.py           tests/  guardrails+math, api+artifacts, playwright
 ```
 
@@ -86,9 +87,558 @@ Created and indexed by `OutputManager` (`outputs/manifest.json`); the content is
 | `models/` | `linear_thompson_gpu.pt` ($L_t$, $B_t$, $\hat\theta_t$), `neural_thompson_gpu.pt`, `offline_cql_gpu.pt`, `xgb_reward_nuisance.json`, `xgb_propensity_model.json`, `feature_preprocessor.joblib` (+ auxiliary `xgb_conversion_model.json`, `xgb_optout_model.json`) |
 | `plots/` (300 DPI) | cumulative regret, Neural-TS loss, CQL Bellman / conservative loss, OPE comparison with CIs, uplift-vs-opt-out Pareto, calibration |
 | `feature_visualizations/` | dormancy & seasonality, fatigue decay, arm-allocation heatmap, guardrail funnel, TreeSHAP importance |
-| `screenshots/` | Swagger UI with a live call + the 5 Streamlit tabs (Playwright, 1920 px wide) |
-| `metrics/` | `training_history.jsonl`, `ope_evaluation_summary.json`, `policy_kpi_comparison.csv`, `guardrail_audit_stats.json`, `inference_latency_bench.json`, `sample_inference_demo.json` |
+| `screenshots/` | Swagger UI with a live call + the 6 Streamlit tabs, including `streamlit_tab6_end_to_end_flow.png` (Playwright, 1920 px wide) |
+| `metrics/` | `training_history.jsonl`, `ope_evaluation_summary.json`, `policy_kpi_comparison.csv`, `guardrail_audit_stats.json`, `inference_latency_bench.json`, `training_summary.json` (per-stage training metrics), `end_to_end_flow.json` (every stage's metrics and worked examples), `sample_inference_demo.json` |
 | `logs/` | `pipeline_execution.log`, `api_requests.jsonl`, `llm_generation.jsonl` |
+
+## End-to-end flow with worked examples and per-stage metrics
+
+<!-- FLOW:START -->
+### Overall metrics
+
+Measured on NVIDIA GeForce RTX 3090 with 50,000 simulated dormant customers; generated 2026-12-21 00:25:04.
+
+| Best net reward / user | Best conversion | Opt-out vs Batch-and-Blast | Oracle headroom captured | Guardrail violations | GPU decision P99 |
+|---|---|---|---|---|---|
+| Linear-TS 4.60 | Neural-TS 24.6% | -81% … -65% | 59% (best) | 0.00% | 16.5 ms |
+
+**Scorecard against the brief's targets**
+
+| target / goal | spec | measured | status |
+|---|---|---|---|
+| Opt-out reduction vs Batch-and-Blast | ≈ −30% | Linear-TS -74%, Neural-TS -65%, Offline CQL -81% | met |
+| Conversion lift vs Batch-and-Blast | +10–20% | Linear-TS -7.2%, Neural-TS +9.5%, Offline CQL -0.4% | not met (best Neural-TS +9.5%) |
+| Net reward per user vs Batch-and-Blast | higher | Linear-TS 4.60, Neural-TS 3.60, Offline CQL 2.93 vs -6.65 | met |
+| Net reward vs rule-based heuristic | higher | Linear-TS +2.06, Neural-TS +1.06, Offline CQL +0.39 | met |
+| Guardrail violations, learned policies | 0% | Linear-TS 0.0%, Neural-TS 0.0%, Offline CQL 0.0% | met |
+| Decision latency P99 (GPU) | < 25 ms | Linear-TS 7.7 ms, Neural-TS 16.5 ms, CQL 8.6 ms | met |
+| OPE accuracy (DR vs simulator truth) | close | Rule-Based Heuristic -0.013, Linear-TS -0.008, Neural-TS +0.108, Offline CQL +0.053, Random -0.001 | good for Linear-TS/heuristic/random; over-estimates Neural-TS, CQL |
+| Mandated outputs/ artifacts | all present | 0 missing (excluding screenshots) | met |
+
+**14-day closed-loop KPIs (6,000 customers, common random numbers)**
+
+| policy | conversion | net reward/user | net margin/user | incentive cost/user | opt-out | touches/user | conv lift vs blast | opt-out Δ vs blast |
+|---|---|---|---|---|---|---|---|---|
+| No-Touch (Holdout only) | 3.2% | 1.56 | 1.56 | 0.00 | 0.0% | 0.00 | -85.5% | -100% |
+| Batch-and-Blast | 22.5% | -6.65 | 4.96 | 6.35 | 22.4% | 5.76 | +0.0% | +0% |
+| Rule-Based Heuristic | 19.5% | 2.54 | 3.85 | 6.14 | 2.7% | 1.50 | -13.2% | -88% |
+| Linear-TS (GPU) | 20.8% | 4.60 | 7.20 | 2.72 | 5.9% | 3.65 | -7.2% | -74% |
+| Neural-TS (GPU) | 24.6% | 3.60 | 7.18 | 4.44 | 7.9% | 3.76 | +9.5% | -65% |
+| Offline CQL (GPU) | 22.4% | 2.93 | 5.21 | 6.14 | 4.3% | 2.12 | -0.4% | -81% |
+| Random (guardrailed) | 18.4% | 0.75 | 5.36 | 3.55 | 9.4% | 4.16 | -18.1% | -58% |
+| Myopic Oracle (upper bound) | 33.3% | 7.86 | 10.10 | 5.88 | 5.7% | 3.52 | +48.3% | -75% |
+
+### Worked customers (traced through every customer-level stage)
+
+| id | archetype | industry | days dormant | LTV | margin | touches 7d | unopened | local hour | preferred channel |
+|---|---|---|---|---|---|---|---|---|---|
+| A | Lapsed hospitality VIP | hospitality | 420 | 1800 | 42% | 0 | 0 | 9 | email |
+| B | Fatigued e-commerce bargain shopper | ecommerce | 330 | 260 | 30% | 3 | 5 | 15 | push |
+| C | Long-dormant SMS-first shopper | ecommerce | 560 | 420 | 36% | 1 | 2 | 8 | sms |
+
+### Stage 1 · Synthetic dormant-customer data & logging policy
+
+A vectorised GPU simulator generates 14-day win-back trajectories for 9+ month dormant customers (e-commerce and hospitality) with seasonality, fatigue decay, price elasticity and opt-outs. A stochastic heuristic *logging policy* acts under the same guardrails and stores its true propensity.
+
+**Stage metrics**
+
+| metric | value |
+|---|---|
+| Users | 50,000 |
+| Logged decisions | 585,437 |
+| Touch rate | 34.0% |
+| Users converting in 14d | 21.9% |
+| Users opting out in 14d | 9.1% |
+| Mean reward / decision | 0.120 |
+| Min logged propensity | 0.0018 |
+| Train / val / test users | 30,000 / 5,000 / 15,000 |
+
+**Example 1: Simulated customer #15 (converted)**
+
+| day | logged arm | π₀(a\|x) | touches7d / unopened | outcome | reward |
+|---|---|---|---|---|---|
+| 1 | email · tier1 · urgency · evening | 0.032 | 2/1 | no response | +0.00 |
+| 2 | email · tier1 · social_proof · evening | 0.016 | 3/2 | no response | +0.00 |
+| 3 | No-Touch Holdout | 1.000 | 4/3 | no response | +0.00 |
+| 4 | No-Touch Holdout | 1.000 | 4/3 | no response | +0.00 |
+| 5 | No-Touch Holdout | 1.000 | 4/3 | no response | +0.00 |
+| 6 | No-Touch Holdout | 1.000 | 4/3 | no response | +0.00 |
+
+_ecommerce, dormant 408 d, LTV 264, margin 46%, preferred channel push; the logging policy's propensity is stored with every decision._
+
+**Example 2: Simulated customer #25 (opted out)**
+
+| day | logged arm | π₀(a\|x) | touches7d / unopened | outcome | reward |
+|---|---|---|---|---|---|
+| 1 | sms · tier1 · nostalgia · afternoon | 0.012 | 1/1 | no response | +0.00 |
+| 2 | email · tier4 · social_proof · evening | 0.042 | 2/2 | click | +0.50 |
+| 3 | No-Touch Holdout | 0.478 | 3/0 | no response | +0.00 |
+| 4 | email · none · content · evening | 0.008 | 3/0 | no response | +0.00 |
+| 5 | No-Touch Holdout | 1.000 | 4/1 | no response | +0.00 |
+| 6 | No-Touch Holdout | 1.000 | 4/1 | no response | +0.00 |
+
+_hospitality, dormant 285 d, LTV 1010, margin 37%, preferred channel push; the logging policy's propensity is stored with every decision._
+
+### Stage 2 · Feature engineering & factored representation φ(x, a)
+
+Raw context becomes 19 engineered signals (recency decay, seasonal-window closeness, rolling touch counter, unopened streak, cyclical hour, elasticity, opt-ins). φ(x, a) concatenates x, the factored arm encoding z_a and the x ⊗ z_channel interaction.
+
+**Stage metrics**
+
+| metric | value |
+|---|---|
+| Context features \|x\| | 19 |
+| Arm encoding \|z_a\| | 16 |
+| Interaction block | 19×3 = 57 |
+| φ dimension d | 92 |
+| Arms (incl. holdout) | 181 |
+| Reward scale (train std) | 7.91 |
+
+**Example 1: A · Lapsed hospitality VIP**
+
+| engineered feature | value |
+|---|---|
+| dormant_norm | 0.333 |
+| log_ltv | 0.937 |
+| gross_margin | 0.420 |
+| sms_opt_in | 1.000 |
+| push_opt_in | 1.000 |
+| email_opt_in | 1.000 |
+| hour_sin | 0.707 |
+| hour_cos | -0.707 |
+| season_delta | 0.133 |
+| season_close | 0.670 |
+| recency_decay | 0.472 |
+| price_elasticity | 1.000 |
+| pref_email | 1.000 |
+| log_order_value | 1.019 |
+
+_raw: 420 d dormant, LTV 1800, margin 42%, 0 touches/7d, unopened 0, hour 9_
+
+**Example 2: B · Fatigued e-commerce bargain shopper**
+
+| engineered feature | value |
+|---|---|
+| dormant_norm | 0.133 |
+| log_ltv | 0.696 |
+| gross_margin | 0.300 |
+| touches_7d | 0.750 |
+| unopened_streak | 0.833 |
+| push_opt_in | 1.000 |
+| email_opt_in | 1.000 |
+| hour_sin | -0.707 |
+| hour_cos | -0.707 |
+| season_delta | 0.778 |
+| season_close | 0.097 |
+| recency_decay | 0.741 |
+| price_elasticity | 1.000 |
+| pref_push | 1.000 |
+| log_order_value | 0.698 |
+
+_raw: 330 d dormant, LTV 260, margin 30%, 3 touches/7d, unopened 5, hour 15_
+
+**Example 3: C · Long-dormant SMS-first shopper**
+
+| engineered feature | value |
+|---|---|
+| dormant_norm | 0.644 |
+| log_ltv | 0.755 |
+| gross_margin | 0.360 |
+| touches_7d | 0.250 |
+| unopened_streak | 0.333 |
+| sms_opt_in | 1.000 |
+| push_opt_in | 1.000 |
+| email_opt_in | 1.000 |
+| hour_sin | 0.866 |
+| hour_cos | -0.500 |
+| season_delta | -0.056 |
+| season_close | 0.846 |
+| recency_decay | 0.235 |
+| price_elasticity | 1.000 |
+| pref_sms | 1.000 |
+| log_order_value | 0.777 |
+
+_raw: 560 d dormant, LTV 420, margin 36%, 1 touches/7d, unopened 2, hour 8_
+
+### Stage 3 · Deterministic action masking  A_t
+
+Opt-in, frequency caps, quiet hours / elapsed send window, contribution-margin floor and fatigue streak are evaluated for all 180 touch arms at once; the holdout is always in A_t, so the set is never empty.
+
+**Stage metrics**
+
+| metric | value |
+|---|---|
+| Arm-context pairs blocked | 89.5% |
+| Mean allowed touch arms | 18.8 / 180 |
+| Contexts with holdout only | 53.2% |
+| Rejected: opt in | 33.9% |
+| Rejected: frequency cap | 43.0% |
+| Rejected: quiet hours | 60.0% |
+| Rejected: margin floor | 11.0% |
+| Rejected: fatigue streak | 19.2% |
+| Violation rate, learned policies | 0.00% |
+| Violation rate, heuristic w/o layer | 24.0% |
+
+| policy | violation rate |
+|---|---|
+| Batch-and-Blast | 47.59% |
+| Rule-Based Heuristic | 0.00% |
+| Linear-TS (GPU) | 0.00% |
+| Neural-TS (GPU) | 0.00% |
+| Offline CQL (GPU) | 0.00% |
+
+**Example 1: A · Lapsed hospitality VIP**
+
+| guardrail | touch arms violating |
+|---|---|
+| opt in | 0 |
+| frequency cap | 0 |
+| quiet hours | 20 |
+| margin floor | 0 |
+| fatigue streak | 0 |
+| **allowed touch arms** | 160 |
+
+_Masked groups: quiet_hours: 20 arms (e.g. sms · none · content · evening). The holdout arm is always allowed._
+
+**Example 2: B · Fatigued e-commerce bargain shopper**
+
+| guardrail | touch arms violating |
+|---|---|
+| opt in | 60 |
+| frequency cap | 120 |
+| quiet hours | 80 |
+| margin floor | 36 |
+| fatigue streak | 0 |
+| **allowed touch arms** | 32 |
+
+_Masked groups: opt_in+frequency_cap+quiet_hours: 32 arms (e.g. sms · none · content · morning); frequency_cap: 32 arms (e.g. push · none · content · afternoon); quiet_hours: 16 arms (e.g. email · none · content · morning). The holdout arm is always allowed._
+
+**Example 3: C · Long-dormant SMS-first shopper**
+
+| guardrail | touch arms violating |
+|---|---|
+| opt in | 0 |
+| frequency cap | 0 |
+| quiet hours | 20 |
+| margin floor | 0 |
+| fatigue streak | 0 |
+| **allowed touch arms** | 160 |
+
+_Masked groups: quiet_hours: 20 arms (e.g. sms · none · content · evening). The holdout arm is always allowed._
+
+### Stage 4 · GPU model training
+
+Rewards are sparse (≈1% conversion per decision), so validation R² for every reward model is near zero even though ranking signal exists (conversion AUC 0.87); this is why policies are judged by OPE and rollouts, not R². Linear-TS (batched float64 Cholesky posterior), Neural-TS (residual backbone + exact Bayesian last layer, bf16 AMP), CQL (14-step Q-learning with masked log-sum-exp) and GPU XGBoost nuisance models are all trained on the logged training users.
+
+**Stage metrics**
+
+| metric | value |
+|---|---|
+| Linear-TS val R² / fit time | 0.013 / 0.22s |
+| Neural-TS val MSE (reward / train-std units) | 0.990 |
+| Neural-TS train MSE / σ̂ / params | 0.957 / 0.999 / 79,745 |
+| CQL val Bellman / conservative / mean Q | 0.562 / 1.466 / 1.23 |
+| XGB reward val RMSE / R² | 8.06 / -0.032 |
+| XGB conversion / opt-out val AUC | 0.874 / 0.642 |
+| Propensity NLL est. vs true | 1.444 vs 1.413 |
+| Peak VRAM / total train time | 460 MB / 100.8s |
+
+| model | rows / epochs | seconds | device |
+|---|---|---|---|
+| Linear-TS | 350,619 rows | 0.22 | NVIDIA GeForce RTX 3090 |
+| Neural-TS | 8 epochs | 13.71 | NVIDIA GeForce RTX 3090 |
+| CQL | 30 epochs | 57.94 | NVIDIA GeForce RTX 3090 |
+| XGBoost ×4 | see config | 27.34 | cuda |
+
+**Example 1: A · Lapsed hospitality VIP: top arms by posterior mean**
+
+| model | arm | mean reward | posterior std |
+|---|---|---|---|
+| Linear-TS | sms · tier2 · social_proof · morning | 5.45 | 0.29 |
+| Linear-TS | sms · tier2 · content · morning | 5.29 | 0.29 |
+| Linear-TS | sms · tier1 · social_proof · morning | 5.26 | 0.29 |
+| Linear-TS | No-Touch Holdout | 0.35 | 0.05 |
+| Neural-TS | sms · none · social_proof · morning | 29.17 | 0.23 |
+| Neural-TS | email · none · social_proof · morning | 28.07 | 0.20 |
+| Neural-TS | push · none · social_proof · morning | 27.19 | 0.23 |
+| Neural-TS | No-Touch Holdout | 0.87 | 0.11 |
+
+_Posterior draws are what Thompson sampling argmaxes over the allowed set; the holdout row is the do-nothing value._
+
+**Example 2: B · Fatigued e-commerce bargain shopper: top arms by posterior mean**
+
+| model | arm | mean reward | posterior std |
+|---|---|---|---|
+| Linear-TS | No-Touch Holdout | 0.02 | 0.03 |
+| Linear-TS | email · tier2 · social_proof · afternoon | -2.14 | 0.07 |
+| Linear-TS | email · tier2 · content · afternoon | -2.30 | 0.08 |
+| Neural-TS | No-Touch Holdout | 0.17 | 0.01 |
+| Neural-TS | email · none · nostalgia · afternoon | 0.09 | 0.03 |
+| Neural-TS | email · tier2 · nostalgia · afternoon | -0.07 | 0.03 |
+
+_Posterior draws are what Thompson sampling argmaxes over the allowed set; the holdout row is the do-nothing value._
+
+**Example 3: C · Long-dormant SMS-first shopper: top arms by posterior mean**
+
+| model | arm | mean reward | posterior std |
+|---|---|---|---|
+| Linear-TS | email · tier2 · social_proof · morning | 2.13 | 0.09 |
+| Linear-TS | email · tier2 · content · morning | 1.98 | 0.10 |
+| Linear-TS | email · tier1 · social_proof · morning | 1.94 | 0.10 |
+| Linear-TS | No-Touch Holdout | 0.16 | 0.05 |
+| Neural-TS | sms · tier1 · urgency · morning | 1.60 | 0.05 |
+| Neural-TS | sms · tier3 · urgency · morning | 1.54 | 0.07 |
+| Neural-TS | sms · tier2 · urgency · morning | 1.40 | 0.05 |
+| Neural-TS | No-Touch Holdout | -0.36 | 0.02 |
+
+_Posterior draws are what Thompson sampling argmaxes over the allowed set; the holdout row is the do-nothing value._
+
+### Stage 5 · Real-time decision: mask → sample → propensity
+
+The engine masks, draws one posterior sample (or Q-argmax), explores with ε inside A_t and returns the arm, masked reasons, clipped propensity and expected net reward within the 25 ms SLA.
+
+**Stage metrics**
+
+| metric | value |
+|---|---|
+| Linear-TS mean (estimate − truth), 3 customers | -4.27 |
+| Neural-TS mean (estimate − truth), 3 customers | +5.06 |
+| CQL mean (estimate − truth), 3 customers | +18.51 |
+| Linear-TS GPU P50 / P95 / P99 ms | 6.7 / 7.4 / 7.7 |
+| Neural-TS GPU P50 / P95 / P99 ms | 14.6 / 15.8 / 16.5 |
+| CQL GPU P50 / P95 / P99 ms | 6.6 / 7.9 / 8.6 |
+| CPU Neural-TS P50 / P99 ms | 3.1 / 18.0 |
+| SLA (<25 ms) passed on GPU P99 | yes |
+
+**Example 1: A · Lapsed hospitality VIP**
+
+| policy | selected arm | propensity | model estimate | simulator truth | allowed arms | latency ms |
+|---|---|---|---|---|---|---|
+| Linear-TS | sms · tier2 · social_proof · morning | 0.921 | 5.44 | 19.15 | 161 | 7.1 |
+| Neural-TS | sms · none · social_proof · morning | 0.950 | 29.18 | 14.01 | 161 | 16.0 |
+| CQL | email · tier2 · nostalgia · morning | 0.950 | 38.46 | 27.10 | 161 | 6.9 |
+
+_Propensity = (1−ε)·P(argmax) + ε/|A_t|, clipped at 0.01. Model estimate = posterior mean (Q-value for CQL); simulator truth = true expected net reward of that arm for an average-taste customer with this profile. CQL reports a 14-day discounted return, so it is not comparable with the one-step truth._
+
+**Example 2: B · Fatigued e-commerce bargain shopper**
+
+| policy | selected arm | propensity | model estimate | simulator truth | allowed arms | latency ms |
+|---|---|---|---|---|---|---|
+| Linear-TS | No-Touch Holdout | 0.952 | 0.02 | 0.04 | 33 | 7.4 |
+| Neural-TS | No-Touch Holdout | 0.922 | 0.17 | 0.04 | 33 | 15.4 |
+| CQL | No-Touch Holdout | 0.952 | 8.97 | 0.04 | 33 | 6.8 |
+
+_Propensity = (1−ε)·P(argmax) + ε/|A_t|, clipped at 0.01. Model estimate = posterior mean (Q-value for CQL); simulator truth = true expected net reward of that arm for an average-taste customer with this profile. CQL reports a 14-day discounted return, so it is not comparable with the one-step truth._
+
+**Example 3: C · Long-dormant SMS-first shopper**
+
+| policy | selected arm | propensity | model estimate | simulator truth | allowed arms | latency ms |
+|---|---|---|---|---|---|---|
+| Linear-TS | email · tier2 · social_proof · morning | 0.802 | 2.12 | 1.20 | 161 | 7.6 |
+| Neural-TS | sms · tier1 · urgency · morning | 0.832 | 1.60 | 1.74 | 161 | 17.9 |
+| CQL | No-Touch Holdout | 0.950 | 35.35 | 0.10 | 161 | 7.0 |
+
+_Propensity = (1−ε)·P(argmax) + ε/|A_t|, clipped at 0.01. Model estimate = posterior mean (Q-value for CQL); simulator truth = true expected net reward of that arm for an average-taste customer with this profile. CQL reports a 14-day discounted return, so it is not comparable with the one-step truth._
+
+### Stage 6 · Local Qwen3-VL-30B-A3B copy & decision diagnostics
+
+The chosen (channel, offer, theme, window) arm and the customer context ground a personalised subject/body; a second prompt explains the decision using only pre-computed guardrail facts. Offline → deterministic template, logged as a fallback.
+
+**Stage metrics**
+
+| metric | value |
+|---|---|
+| LLM calls logged | 114 |
+| Served by Qwen3-VL | 114 |
+| Template fallbacks | 0 |
+| Mean latency · persona_enrichment | 3399 ms |
+| Mean latency · copy_generation | 1645 ms |
+| Mean latency · decision_diagnostics | 3031 ms |
+
+**Example 1: A · Lapsed hospitality VIP**
+
+| field | value |
+|---|---|
+| arm | sms · none · social_proof · morning |
+| subject | — |
+| body | You're missed! 92% of guests like you rated us 'excellent.' Ready to return? |
+| copy source | qwen3-vl-30b-a3b-instruct |
+| explanation | The SMS arm was selected because it achieved the highest expected net reward of 29.18, significantly outperforming the runner-up arms. It also had a high propensity score of 0.95, indicating strong user engagement potential. The selection did not violate any guardrails—no discount tier was removed and no other arm was excluded due to margin constraints. |
+| explanation source | qwen3-vl-30b-a3b-instruct |
+
+**Example 2: B · Fatigued e-commerce bargain shopper**
+
+| field | value |
+|---|---|
+| arm | No-Touch Holdout |
+| subject | — |
+| body | No-Touch holdout: nothing is sent. |
+| copy source | none |
+| explanation | The No-Touch Holdout arm was selected because it had the highest expected net reward of 0.173 among all remaining arms after guardrails removed a total of 296 arms, and it outperformed runner-up arms like email\|none\|nostalgia\|afternoon and email\|tier2\|nostalgia\|afternoon in expected return. |
+| explanation source | qwen3-vl-30b-a3b-instruct |
+
+**Example 3: C · Long-dormant SMS-first shopper**
+
+| field | value |
+|---|---|
+| arm | sms · tier1 · urgency · morning |
+| subject | Last chance: 5% off before it's gone! |
+| body | Hi there! We've saved you a special 5% discount—expires soon. Don’t miss out on your exclusive offer. Shop now! |
+| copy source | qwen3-vl-30b-a3b-instruct |
+| explanation | The arm sms\|tier1\|urgency\|morning was selected because it had the highest expected net reward of 1.599, driven by a high propensity of 0.891 to convert, and outperformed runner-up arms such as sms\|tier3\|urgency\|morning and sms\|tier2\|urgency\|morning within the same campaign context. |
+| explanation source | qwen3-vl-30b-a3b-instruct |
+
+### Stage 7 · Delayed-reward online update (/api/v1/feedback)
+
+A reward event is converted to R_t with the spec's formula and applied as a rank-1 update B ← B + φφᵀ, b ← b + φR, then the Cholesky factor and posterior mean are refreshed on the GPU and the checkpoint is written to outputs/models/.
+
+**Stage metrics**
+
+| metric | value |
+|---|---|
+| Linear-TS online updates so far | 350621 |
+| Neural-TS last-layer online updates | 0 |
+| Rank-1 update + refresh (GPU) | 1.6 ms |
+| λ_unsub / γ_engage / pLTV fraction | 0.15 / 0.5 / 0.5 |
+
+**Example 1: A · Lapsed hospitality VIP: conversion event**
+
+| field | value |
+|---|---|
+| event | books after the email (converts, high-LTV margin) |
+| arm updated | sms · tier2 · social_proof · morning |
+| observed R (spec formula) | +142.80 |
+| gross margin / offer cost / channel cost | 189.0 / 45.0 / 1.2 |
+| pLTV penalty | 135.0 if opt-out |
+| posterior mean of arm: before → after | 5.442 → 5.994 |
+| posterior std of arm: before → after | 0.301 → 0.301 |
+| ‖Δθ̂‖₂ | 0.14837 |
+
+_Applied to a copy of the posterior so the demo does not alter the served model._
+
+**Example 2: C · Long-dormant SMS-first shopper: opt-out event**
+
+| field | value |
+|---|---|
+| event | opts out of the channel (permanent unsubscribe) |
+| arm updated | email · tier2 · social_proof · morning |
+| observed R (spec formula) | -31.50 |
+| gross margin / offer cost / channel cost | 0.0 / 10.5 / 0.5 |
+| pLTV penalty | 31.5 if opt-out |
+| posterior mean of arm: before → after | 2.123 → 2.112 |
+| posterior std of arm: before → after | 0.087 → 0.087 |
+| ‖Δθ̂‖₂ | 0.00081 |
+
+_Applied to a copy of the posterior so the demo does not alter the served model._
+
+### Stage 8 · Off-policy evaluation: SNIPS, DM, Doubly Robust
+
+Held-out logged decisions are re-weighted by clipped π_e/π₀; the GPU XGBoost μ̂ supplies the direct-method and DR baseline term; CIs come from a user-clustered bootstrap.
+
+**Stage metrics**
+
+| metric | value |
+|---|---|
+| Held-out decisions | 60,000 |
+| Bootstrap resamples | 1000 |
+| Weight clip c_max | 20.0 |
+| Oracle one-step value | 0.843 |
+| Mean \|DR − truth\| | 0.031 |
+| Largest DR error | Neural-TS (GPU) (0.108) |
+
+| policy | IPS | SNIPS | DM | DR [95% CI] | truth | ESS |
+|---|---|---|---|---|---|---|
+| Logging policy (pi_0) | 0.127 | 0.127 | 0.201 | 0.128 [0.065, 0.188] | 0.127 | 60,000 |
+| Rule-Based Heuristic | 0.136 | 0.137 | 0.249 | 0.149 [0.112, 0.187] | 0.161 | 18,199 |
+| Linear-TS (GPU) | 0.235 | 0.275 | 0.585 | 0.518 [0.388, 0.644] | 0.526 | 10,969 |
+| Neural-TS (GPU) | 0.328 | 0.385 | 0.561 | 0.517 [0.312, 0.737] | 0.409 | 9,663 |
+| Offline CQL (GPU) | 0.258 | 0.263 | 0.301 | 0.283 [0.168, 0.452] | 0.230 | 17,791 |
+| Random (guardrailed) | 0.043 | 0.043 | 0.130 | 0.041 [-0.047, 0.123] | 0.042 | 47,138 |
+
+**Example 1: Worked row: a decision that converted (user 4082, day 1)**
+
+| quantity | value |
+|---|---|
+| logged arm | email · tier3 · urgency · evening |
+| π₀(a\|x) logged | 0.0793 |
+| π_e(a\|x) Neural-TS | 0.8336 |
+| weight w = min(c_max, π_e/π₀) | 10.507 |
+| observed reward R | +14.18 |
+| μ̂(x, a_logged) | +4.056 |
+| IPS term  w·R | +149.031 |
+| DM term  Σ π_e μ̂ | +3.999 |
+| DR correction  w·(R − μ̂) | +106.414 |
+| DR term  DM + correction | +110.413 |
+
+_Averaged over all held-out rows (and bootstrapped over users), these terms give the policy-value estimates below._
+
+**Example 2: Worked row: a decision that triggered an opt-out (user 4668, day 1)**
+
+| quantity | value |
+|---|---|
+| logged arm | sms · tier1 · urgency · afternoon |
+| π₀(a\|x) logged | 0.0210 |
+| π_e(a\|x) Neural-TS | 0.9510 |
+| weight w = min(c_max, π_e/π₀) | 20.000 |
+| observed reward R | -26.37 |
+| μ̂(x, a_logged) | -0.977 |
+| IPS term  w·R | -527.313 |
+| DM term  Σ π_e μ̂ | -0.946 |
+| DR correction  w·(R − μ̂) | -507.778 |
+| DR term  DM + correction | -508.724 |
+
+_Averaged over all held-out rows (and bootstrapped over users), these terms give the policy-value estimates below._
+
+### Stage 9 · Closed-loop 14-day rollouts (sequential value)
+
+Policies are run for 14 daily decisions on the ground-truth simulator (fatigue state updates after every touch). This is where CQL's sequencing — content first, incentive later, back-off when fatigue rises — shows up and where Batch-and-Blast loses money to opt-outs.
+
+**Stage metrics**
+
+| metric | value |
+|---|---|
+| 6,000-user cohort · Batch-and-Blast | conv 22.5% · net -6.65 · opt-out 22.4% |
+| 6,000-user cohort · Rule-Based Heuristic | conv 19.5% · net 2.54 · opt-out 2.7% |
+| 6,000-user cohort · Linear-TS (GPU) | conv 20.8% · net 4.60 · opt-out 5.9% |
+| 6,000-user cohort · Neural-TS (GPU) | conv 24.6% · net 3.60 · opt-out 7.9% |
+| 6,000-user cohort · Offline CQL (GPU) | conv 22.4% · net 2.93 · opt-out 4.3% |
+| 6,000-user cohort · Myopic Oracle (upper bound) | conv 33.3% · net 7.86 · opt-out 5.7% |
+
+**Example 1: A · Lapsed hospitality VIP (300 replicate customers, common random numbers)**
+
+| policy | conversion | net reward / user | opt-out | touches / user | incentive cost / user |
+|---|---|---|---|---|---|
+| Batch-and-Blast | 78.0% | 69.64 | 5.7% | 3.72 | 69.90 |
+| Linear-TS | 52.3% | 62.01 | 9.3% | 5.35 | 24.83 |
+| Neural-TS | 53.0% | 57.75 | 7.3% | 5.70 | 32.10 |
+| CQL | 59.7% | 61.94 | 5.0% | 3.22 | 44.25 |
+
+_Batch-and-Blast replicate #0: 14 active days, 7 touches, first content-only touch day —, first incentive day 1, 7 holdout days | CQL replicate #0: 2 active days, 2 touches, first content-only touch day —, first incentive day 1, 0 holdout days_
+
+**Example 2: B · Fatigued e-commerce bargain shopper (300 replicate customers, common random numbers)**
+
+| policy | conversion | net reward / user | opt-out | touches / user | incentive cost / user |
+|---|---|---|---|---|---|
+| Batch-and-Blast | 4.7% | -10.30 | 42.3% | 6.60 | 0.48 |
+| Linear-TS | 3.3% | 0.29 | 1.7% | 0.56 | 0.03 |
+| Neural-TS | 3.7% | 0.55 | 0.7% | 0.57 | 0.02 |
+| CQL | 3.3% | 0.16 | 2.3% | 0.55 | 0.02 |
+
+_Batch-and-Blast replicate #0: 14 active days, 7 touches, first content-only touch day —, first incentive day 1, 7 holdout days | CQL replicate #0: 14 active days, 1 touches, first content-only touch day —, first incentive day 10, 13 holdout days_
+
+**Example 3: C · Long-dormant SMS-first shopper (300 replicate customers, common random numbers)**
+
+| policy | conversion | net reward / user | opt-out | touches / user | incentive cost / user |
+|---|---|---|---|---|---|
+| Batch-and-Blast | 29.7% | -2.17 | 18.7% | 5.74 | 6.02 |
+| Linear-TS | 16.0% | 2.12 | 7.3% | 4.37 | 1.59 |
+| Neural-TS | 23.7% | 1.40 | 13.3% | 4.39 | 3.34 |
+| CQL | 14.0% | 2.40 | 7.0% | 2.48 | 0.70 |
+
+_Batch-and-Blast replicate #0: 14 active days, 7 touches, first content-only touch day —, first incentive day 1, 7 holdout days | CQL replicate #0: 14 active days, 3 touches, first content-only touch day 4, first incentive day 10, 11 holdout days_
+
+![End-to-end flow tab](outputs/screenshots/streamlit_tab6_end_to_end_flow.png)
+<!-- FLOW:END -->
 
 ## Results (50,000 users, 585k logged decisions, 6,000 held-out simulated customers)
 
@@ -171,6 +721,7 @@ Every call is appended to `outputs/logs/api_requests.jsonl`; LLM prompts/respons
 3. **OPE & policy comparison** – SNIPS/DM/DR with CIs and ground truth, KPI table, Pareto chart, live OPE button.
 4. **Artifacts & GPU telemetry** – gallery of all plots/feature charts, metric tables, log tails, live VRAM and latency probe.
 5. **Math & architecture** – rendered LaTeX for all 7 components, artifact manifest, in-process API explorer.
+6. **End-to-end flow** – overall scorecard and charts, then nine stages (data → features → masking → training → decision → LLM copy → feedback → OPE → rollouts), each with its own metrics and 2–3 worked examples drawn from the real run (`src/flow_report.py`, `ui/flow_tab.py`).
 
 ## Mathematics (summary; full derivations in `MATHEMATICAL_FORMULATION.md`)
 
