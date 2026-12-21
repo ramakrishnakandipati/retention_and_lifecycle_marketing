@@ -97,3 +97,81 @@ t = rd.read_text(encoding="utf-8")
 a, b = t.index("<!-- FLOW:START -->"), t.index("<!-- FLOW:END -->")
 rd.write_text(t[:a] + "<!-- FLOW:START -->\n" + block + gal + t[b:], encoding="utf-8")
 print("README updated,", len(shots), "screenshots")
+
+
+# ---------------------------------------------------------------- model comparison + architecture blocks
+def _swap(text, tag, body):
+    a, b = text.index(f"<!-- {tag}:START -->"), text.index(f"<!-- {tag}:END -->")
+    return text[:a] + f"<!-- {tag}:START -->\n" + body + "\n" + text[b:]
+
+
+def comparison_block():
+    mc = json.loads((ROOT / "outputs/metrics/model_comparison.json").read_text())
+    M = {r["model"]: r for r in mc["models"]}
+    P = {r["policy"]: r for r in mc["policies"]}
+    f = lambda v, d=3: "-" if v is None else f"{v:.{d}f}"
+    best = max((r for r in mc["models"] if r["roc_auc"] > 0.5), key=lambda r: r["roc_auc"])
+    rows = "".join(
+        f"| {'**' + r['model'] + '**' if 'Platt' in r['model'] and r['model'].startswith('Hybrid') else r['model']} | {r['stage']} | {f(r['roc_auc'])} | {f(r['pr_auc'])} | {r['top_decile_lift']:.2f}x | {f(r['brier'])} | {f(r['ece'], 4)} | {r['note']} |\n"
+        for r in mc["models"])
+    prow = "".join(f"| {r['policy']} | {r['repeat_lift_pct']:.1f}% | ${r['net_cm']:,.0f} | ${r['subsidy_saved']:,.0f} | {r['note']} |\n" for r in mc["policies"])
+    hyb, lr, sas = M["Hybrid two-tower + Platt"], M["Logistic regression (tabular)"], M["XGBoost SASRec embedding only"]
+    mk1, mk2 = M["Markov 1st-order LL"], M["Markov 2nd-order LL"]
+    raw, iso = M["Hybrid two-tower, raw GBDT"], M["Hybrid two-tower + Isotonic"]
+    gp, ng = P["Propensity x Friction + margin guardrail"], P["Propensity x Friction, no guardrail"]
+    bn = P["Blanket Replenishment_Nudge"]
+    return f"""All rows are scored on the same out-of-time test cohort. Generated from `outputs/metrics/model_comparison.json` (written by `run_end_to_end.py`).
+
+### Metric guide
+| Metric | Meaning | Good direction | Use here |
+|---|---|---|---|
+| ROC-AUC | chance a random repeater is ranked above a random non-repeater (0.5 = chance) | higher | overall ranking quality |
+| PR-AUC | area under precision-recall; compare with the base rate | higher | ranking when repeaters are a minority |
+| Top-decile lift | repeat rate in the top 10% of scores divided by the overall rate | higher | targeting efficiency |
+| Brier | mean squared error of the probabilities | lower | accuracy of probabilities |
+| ECE | weighted gap between predicted and observed rates in 10 bins | lower | calibration |
+| Net CM | expected contribution margin after incentive and channel cost | higher | policy value |
+
+### Predictive models
+| Model | Stage | ROC-AUC | PR-AUC | Top-decile lift | Brier | ECE | Note |
+|---|---|---|---|---|---|---|---|
+{rows}
+Bold = production configuration. Markov rows are rank scores, not probabilities, so Brier and ECE are not defined.
+
+### How to read the comparison
+- **Baselines.** The constant base-rate model sits at {f(M['Base rate (no model)']['roc_auc'], 2)} AUC. Both Markov scores are **below 0.5** ({f(mk1['roc_auc'])} and {f(mk2['roc_auc'])}): customers who follow typical paths are *less* likely to return, so typicality is an inverse signal. It is still useful as a feature because trees can use the direction.
+- **Tabular signal dominates.** Logistic regression ({f(lr['roc_auc'])}), tabular XGBoost ({f(M['XGBoost tabular-only']['roc_auc'])}) and the hybrid ({f(hyb['roc_auc'])}) are within about {max(lr['roc_auc'], hyb['roc_auc']) - min(lr['roc_auc'], hyb['roc_auc']):.3f} AUC. The synthetic relationships are close to additive, so a linear model keeps up. The best single row is *{best['model']}*.
+- **Sequence tower.** SASRec embeddings alone reach {f(sas['roc_auc'])} AUC ({f(sas['pr_auc'])} PR-AUC), so the sequence carries real signal, but adding it to the tabular counts does **not** raise AUC. Expect more value from real clickstreams with richer order effects; keep the tower because it is label-free and cheap.
+- **Calibration.** Raw GBDT ECE is {f(raw['ece'], 4)}; Platt gives {f(hyb['ece'], 4)}; isotonic gives {f(iso['ece'], 4)} with PR-AUC {f(iso['pr_auc'])} (ties from the step function). Platt is the default because it keeps ranking and improves ECE slightly.
+- **Recommendation.** Ship the hybrid for the explanation stack (SHAP, friction index, embeddings), but keep logistic regression as the standing benchmark: if a future model does not beat it on real data, prefer the simpler one.
+
+### Policy comparison (same {s2['split_sizes']['test']:,} test customers)
+| Policy | Repeat lift | Net CM | Subsidy saved | Note |
+|---|---|---|---|---|
+{prow}
+- The **guardrail policy earns ${gp['net_cm']:,.0f}**, which is ${gp['net_cm'] - bn['net_cm']:,.0f} more than the best blanket policy and ${gp['net_cm'] - ng['net_cm']:,.0f} more than the same router without the guardrail.
+- Blanket actions give the most lift ({bn['repeat_lift_pct']:.0f}% for the nudge) but spend on everyone; the guardrail trades some lift ({gp['repeat_lift_pct']:.1f}%) for margin and avoided discount subsidy (${gp['subsidy_saved']:,.0f}).
+- **Caveat:** per-action lifts and costs are assumptions in `configs/config.yaml`, so all lift and margin figures are simulated. Confirm them with a holdout A/B before acting.
+
+### Model catalogue
+| # | Model | Role | Framework | Input -> output |
+|---|---|---|---|---|
+| 1 | Markov 1st/2nd order | baseline and 2 features | PyTorch CUDA tensors | token path -> mean log-likelihood |
+| 2 | SASRec | sequence tower | PyTorch CUDA, bf16 | tokens -> 32-d embedding |
+| 3 | Logistic regression | linear benchmark | scikit-learn | tabular -> probability |
+| 4 | XGBoost tabular-only | tower 1 ablation | XGBoost CUDA | tabular + friction -> probability |
+| 5 | XGBoost hybrid | production scorer | XGBoost CUDA | tab + z_seq + Markov -> margin |
+| 6 | LightGBM hybrid | CPU fallback | LightGBM | same features -> probability |
+| 7 | Platt / isotonic | calibration | scikit-learn | margin -> calibrated probability |
+| 8 | TreeSHAP | explainer | XGBoost `pred_contribs` | features -> per-feature contributions |
+| 9 | Router + guardrail | decision policy | NumPy rules | propensity, friction, margin, pLTV -> action |
+| 10 | Qwen3-VL-30B-A3B | message writer | local OpenAI-compatible server | action + drivers -> copy |
+"""
+
+
+t = rd.read_text(encoding="utf-8")
+arch = (ROOT / "scripts/readme_static_arch.md").read_text(encoding="utf-8")
+t = _swap(t, "ARCH", arch)
+t = _swap(t, "CMP", comparison_block())
+rd.write_text(t, encoding="utf-8")
+print("architecture and comparison blocks updated")
