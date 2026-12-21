@@ -1,0 +1,95 @@
+# Dynamic Win-Back & Next-Best-Action: single source of truth
+seed: 7
+
+action_space:
+  channels: [email, sms, push]
+  offer_tiers:            # name -> discount fraction of order value
+    none: 0.00
+    tier1: 0.05
+    tier2: 0.10
+    tier3: 0.20
+    tier4: 0.30
+  themes: [content, social_proof, urgency, nostalgia]
+  windows:                # name -> [start_hour, end_hour) local time
+    morning: [8, 11]
+    afternoon: [12, 16]
+    evening: [18, 21]
+  channel_cost: {email: 0.5, sms: 1.2, push: 0.3}   # C_channel per converted touch (spec formula)
+
+guardrails:
+  frequency_cap_7d: {email: 4, sms: 2, push: 3}      # touches_last_7d must be < cap
+  quiet_hours: {email: [22, 6], sms: [20, 8], push: [21, 8]}   # [start, end) wrapping midnight
+  max_unopened_streak: 6
+  margin_floor_abs: 5.0        # tau_margin: min E[M - C_offer | x] in currency units
+
+reward:
+  lambda_unsub: 0.15           # weight on permanent channel opt-out
+  pltv_fraction: 0.5           # pLTV_hat = fraction * historical_ltv
+  gamma_engage: 0.5            # credit for click without conversion
+
+simulator:
+  n_users: 50000
+  horizon_days: 14
+  min_dormant_days: 270        # 9+ months
+  industry_mix: {ecommerce: 0.5, hospitality: 0.5}
+  epsilon_logging: 0.10
+  logging_temperature: 0.7
+  holdout_log_score: 0.9
+  train_frac: 0.6
+  val_frac: 0.1                # remainder = test
+  rollout_users: 6000
+
+policy:
+  epsilon_deploy: 0.05
+  propensity_clip_min: 0.01
+  ts_mc_samples: 32
+
+linear_ts:
+  ridge_lambda: 1.0
+  v: 0.6
+  linucb_alpha: 0.8
+
+neural_ts:
+  hidden: 128
+  feature_dim: 64
+  n_blocks: 2
+  epochs: 8
+  batch_size: 4096
+  lr: 0.001
+  weight_decay: 0.02
+  last_layer_lambda: 5.0
+  v: 0.4
+
+cql:
+  hidden: 256
+  gamma: 0.9
+  alpha: 1.0
+  epochs: 30
+  batch_size: 4096
+  lr: 0.0003
+  target_tau: 0.01
+
+xgboost:
+  reward: {n_estimators: 400, max_depth: 7, learning_rate: 0.06, subsample: 0.8, colsample_bytree: 0.9}
+  propensity: {n_estimators: 40, max_depth: 5, learning_rate: 0.2, max_rows: 150000}
+  optout: {n_estimators: 200, max_depth: 5, learning_rate: 0.08}
+
+ope:
+  c_max: 20.0
+  n_bootstrap: 1000
+  max_rows: 60000
+
+online_sim:
+  rounds: 150
+  batch: 200
+
+llm:
+  base_url: http://127.0.0.1:1234
+  model: qwen3-vl-30b-a3b-instruct
+  timeout_s: 60
+  health_timeout_s: 2
+  max_tokens: 400
+  temperature: 0.7
+
+api:
+  latency_sla_ms: 25

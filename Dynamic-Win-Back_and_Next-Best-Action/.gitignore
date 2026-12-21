@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+.idea/
+*.log
+data/cache/
+# generated artifacts (folders kept via .gitkeep)
+outputs/*
+!outputs/*/
+outputs/*/*
+!outputs/*/.gitkeep
