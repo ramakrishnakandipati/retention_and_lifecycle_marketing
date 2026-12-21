@@ -6,3 +6,4 @@ outputs/metrics/
 outputs/plots/
 outputs/logs/
 .pytest_cache/
+presentation/assets/

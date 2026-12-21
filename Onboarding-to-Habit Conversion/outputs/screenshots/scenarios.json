@@ -1,0 +1,18 @@
+{
+  "07_scenario_ecom_late_delivery": {
+    "domain": "ecommerce",
+    "slider": "Delivery delay vs promise (h)",
+    "propensity": "14.8%",
+    "friction_index": "0.37",
+    "action": "Low_Cost_Cadence",
+    "slider_value": "72.88"
+  },
+  "08_scenario_hotel_slow_checkin": {
+    "domain": "hospitality",
+    "slider": "Check-in wait over SLA (min)",
+    "propensity": "13.0%",
+    "friction_index": "0.37",
+    "action": "Service_Recovery",
+    "slider_value": "59.00"
+  }
+}

@@ -26,6 +26,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from src.data.schema import V  # noqa: E402
 from src.data.synthetic_generator import generate  # noqa: E402
 from src.evaluation import metrics as M  # noqa: E402
+from src.evaluation.model_comparison import compare_models, compare_policies  # noqa: E402
 from src.features.assemble import assemble  # noqa: E402
 from src.flow_report import build_trace, pick_examples  # noqa: E402
 from src.features.temporal_splitter import apply_obs_cutoff, assert_no_leakage, build_target, time_split  # noqa: E402
@@ -204,6 +205,10 @@ def run(n_customers: int | None = None, quick: bool = False, backend: str | None
     diag = llm.diagnose({k_: rep[k_] for k_ in ("pr_auc", "roc_auc", "brier", "ece", "base_rate", "top_decile_lift")}
                         | {"repeat_lift_pct": sim["repeat_lift_pct"], "net_cm_policy": sim["net_cm_policy"]})
     rep["llm_diagnostic"] = diag
+
+    # model + policy comparison across the whole flow
+    jdump({"models": compare_models(X, yv, tr_i, ca_i, te_i, k, tcfg, seed), "policies": compare_policies(cfg["policy"], tdf)},
+          METRICS / "model_comparison.json")
 
     # end-to-end flow report: per-stage metrics + worked examples -------------------------
     te_ids = X.index[te_i].values
