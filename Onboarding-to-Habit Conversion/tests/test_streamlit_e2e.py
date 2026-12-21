@@ -10,7 +10,7 @@ import requests
 playwright = pytest.importorskip("playwright.sync_api")
 ROOT = Path(__file__).resolve().parents[1]
 
-TABS = ["1 Overview & Math", "2 Data & Leakage", "3 Model Diagnostics", "4 Customer Simulator", "5 Policy & ROI"]
+TABS = ["1 Overview & Math", "2 Data & Leakage", "3 Model Diagnostics", "4 Customer Simulator", "5 Policy & ROI", "6 End-to-End Flow"]
 
 
 @pytest.fixture(scope="module")
@@ -37,7 +37,7 @@ def server(artifacts):
     proc.terminate()
 
 
-def test_all_five_tabs_render_without_errors(server):
+def test_all_six_tabs_render_without_errors(server):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         b = p.chromium.launch()
@@ -60,5 +60,9 @@ def test_all_five_tabs_render_without_errors(server):
         page.get_by_text("SHAP waterfall").first.wait_for(timeout=30000)
         page.get_by_role("tab", name=TABS[4]).click()
         page.get_by_text("Customers per arm").first.wait_for(timeout=30000)
+        page.get_by_role("tab", name=TABS[5]).click()
+        idle()
+        page.get_by_text("The four worked customers").first.wait_for(timeout=30000)
+        assert page.get_by_text("Stage 8").count() >= 1
         assert page.locator('[data-testid="stException"]').count() == 0
         b.close()

@@ -14,6 +14,7 @@ import plotly.graph_objects as go  # noqa: E402
 import requests  # noqa: E402
 import streamlit as st  # noqa: E402
 
+import flow_tab  # noqa: E402
 from src.data.schema import AFFINITY_TOKENS, DOMAIN_TOKENS, FRICTION_TOKENS, PredictRequest  # noqa: E402
 from src.policy.activation_engine import ACTIONS, QUADRANTS, ActivationEngine  # noqa: E402
 from src.policy.uplift_simulator import ab_sample_size, simulate  # noqa: E402
@@ -72,7 +73,7 @@ with st.sidebar:
 st.title("Onboarding-to-Habit Conversion")
 st.caption("Second-order activation: calibrated 60-day repeat propensity, SHAP friction drivers, guardrail policy, local Qwen3-VL journeys")
 
-t1, t2, t3, t4, t5 = st.tabs(["1 Overview & Math", "2 Data & Leakage", "3 Model Diagnostics", "4 Customer Simulator", "5 Policy & ROI"])
+t1, t2, t3, t4, t5, t6 = st.tabs(["1 Overview & Math", "2 Data & Leakage", "3 Model Diagnostics", "4 Customer Simulator", "5 Policy & ROI", "6 End-to-End Flow"])
 
 # ------------------------------------------------------------------ TAB 1
 with t1:
@@ -316,3 +317,7 @@ with t5:
     pw = d_.number_input("power", 0.5, 0.99, 0.8, 0.01)
     n_arm = ab_sample_size(p0, mde, al, pw)
     st.metric("Customers per arm", f"{n_arm:,}", f"total {2 * n_arm:,}")
+
+# ------------------------------------------------------------------ TAB 6
+with t6:
+    flow_tab.render()

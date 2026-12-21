@@ -27,6 +27,7 @@ from src.data.schema import V  # noqa: E402
 from src.data.synthetic_generator import generate  # noqa: E402
 from src.evaluation import metrics as M  # noqa: E402
 from src.features.assemble import assemble  # noqa: E402
+from src.flow_report import build_trace, pick_examples  # noqa: E402
 from src.features.temporal_splitter import apply_obs_cutoff, assert_no_leakage, build_target, time_split  # noqa: E402
 from src.models import sequence_encoder as se  # noqa: E402
 from src.models.explainer import Explainer  # noqa: E402
@@ -203,6 +204,49 @@ def run(n_customers: int | None = None, quick: bool = False, backend: str | None
     diag = llm.diagnose({k_: rep[k_] for k_ in ("pr_auc", "roc_auc", "brier", "ece", "base_rate", "top_decile_lift")}
                         | {"repeat_lift_pct": sim["repeat_lift_pct"], "net_cm_policy": sim["net_cm_policy"]})
     rep["llm_diagnostic"] = diag
+
+    # end-to-end flow report: per-stage metrics + worked examples -------------------------
+    te_ids = X.index[te_i].values
+    dom_te = tdf["domain"].values
+    examples = [build_trace(e, data=data, obs=obs, X=X, Xte=Xte, te_ids=te_ids, p=p, p_raw=p_raw, phi=phi, fi=fi, ai=ai,
+                            scorer=scorer, explainer=ex, engine=engine, llm=llm, markov_mean=markov.mean_ll1, obs_h=obs_h)
+                for e in pick_examples(dom_te, p, fi)]
+    cd = cust.groupby("domain")["latent_repeat_flag"].agg(["size", "mean"])
+    ba = pd.DataFrame(sim["by_action"]).set_index("action")
+    stages = {
+        "1_data": {"customers": int(n), "ecommerce": int(cd.loc["ecommerce", "size"]), "hospitality": int(cd.loc["hospitality", "size"]),
+                   "orders": int(len(data["orders"])), "raw_events": int(len(raw_ev)),
+                   "repeat_rate_ecommerce": float(cd.loc["ecommerce", "mean"]), "repeat_rate_hospitality": float(cd.loc["hospitality", "mean"])},
+        "2_cutoff": {k_: audit[k_] for k_ in ("raw_events", "obs_events", "events_dropped_post_cutoff", "max_obs_event_hour",
+                                              "installs_hidden_post_cutoff", "target_matches_generator_truth")} | {"split_sizes": audit["split_sizes"]},
+        "3_features": {"tabular_friction_features": len(tab_cols), "model_matrix_columns": int(X.shape[1]),
+                       "mean_events_48h": float(X["n_events_48h"].mean()), "share_app_installed_48h": float(X["app_installed_48h"].mean()),
+                       "share_late": float(X["late_flag"].mean()), "share_issue_reported": float(X["issue_reported"].mean())},
+        "4_markov": {"train_mean_ll_1st": markov.mean_ll1, "train_mean_ll_2nd": markov.mean_ll2,
+                     "auc_1st_alone": ablation["markov_1st_only_auc"], "auc_2nd_alone": ablation["markov_2nd_only_auc"]},
+        "5_sasrec": {"epochs": seq_cfg["epochs"], "ce_first_epoch": hist[0], "ce_last_epoch": hist[-1],
+                     "next_action_acc_test": next_acc, "embedding_dim": 32,
+                     "params": int(sum(q.numel() for q in encoder.parameters()))},
+        "6_scorer": {"backend": scorer.backend, "boosting_rounds": scorer.n_iter, "calibration": scorer.calibration,
+                     "roc_auc": rep["roc_auc"], "pr_auc": rep["pr_auc"], "brier": rep["brier"], "ece_calibrated": rep["ece"],
+                     "ece_raw": rep["ece_uncalibrated"], "tabular_only_auc": ablation["tabular_only_auc"],
+                     "hybrid_auc": ablation["hybrid_two_tower_auc"]},
+        "7_shap": {"additivity_max_err": rep["shap_additivity_max_err"], "friction_index_p50": rep["friction_index_quantiles"]["0.5"],
+                   "friction_index_p90": rep["friction_index_quantiles"]["0.9"], "top_features": gi.head(5)[["label", "group", "mean_abs_phi"]].to_dict("records")},
+        "8_policy": {"repeat_lift_pct": sim["repeat_lift_pct"], "blanket_lift_pct": sim["blanket_repeat_lift_pct"],
+                     "net_cm_policy": sim["net_cm_policy"], "net_cm_blanket": sim["net_cm_blanket"], "subsidy_saved": sim["subsidy_saved"],
+                     "guardrail_share": sim["guardrail_share"], "ab_n_per_arm": sim["ab_n_per_arm_at_policy_lift"],
+                     "action_share": {a_: float(ba.loc[a_, "share"]) for a_ in ba.index}},
+        "9_llm": {"source_counts": {s_: sum(e["s9_llm"]["source"] == s_ for e in examples) for s_ in ("llm", "template")},
+                  "diagnostic_source": diag["source"]},
+    }
+    overall = {"roc_auc": rep["roc_auc"], "pr_auc": rep["pr_auc"], "base_rate": rep["base_rate"], "brier": rep["brier"], "ece": rep["ece"],
+               "top_decile_lift": rep["top_decile_lift"], "top3_capture": rep["top3_capture"],
+               "roc_auc_ecommerce": rep["by_domain"]["ecommerce"]["roc_auc"], "roc_auc_hospitality": rep["by_domain"]["hospitality"]["roc_auc"],
+               "policy_repeat_lift_pct": sim["repeat_lift_pct"], "net_cm_policy": sim["net_cm_policy"],
+               "net_cm_vs_blanket": sim["net_cm_policy"] - sim["net_cm_blanket"], "subsidy_saved": sim["subsidy_saved"],
+               "runtime_s": round(time.time() - t_start, 1), "gpu": gpu.get("device")}
+    jdump({"stages": stages, "overall": overall, "examples": examples}, METRICS / "flow_report.json")
 
     # artifacts + plots -------------------------------------------------------------------
     torch.save(markov.state_dict(), MODELS / "markov.pt")
