@@ -354,6 +354,8 @@ def evaluate_all(b: Bundle) -> dict[str, Any]:
     kdf.to_csv(om.path("metrics", "policy_kpi_comparison.csv"), index=False)
     om.register("metrics", "policy_kpi_comparison.csv", "closed-loop 14-day KPI comparison by policy")
     regret = run_online_regret(b)
+    om.write_json("metrics", "online_regret_summary.json", {"rounds_total": regret["rounds"][-1], "final_cumulative_regret": {n: float(v[-1]) for n, v in regret["cum_regret"].items()}},
+                  "final cumulative online regret per policy")
     audit = run_guardrail_audit(b)
     om.write_json("metrics", "guardrail_audit_stats.json", audit, "guardrail trigger rates and margin-floor protection")
     om.register("metrics", "training_history.jsonl", "epoch-by-epoch loss, lr and VRAM")
